@@ -109,3 +109,24 @@ def test_schematic_page_has_empty_tabs():
         assert not data_rows(section), (label, section)
         # An empty tab is marked so it does not look like a mistake.
         assert label.endswith(" (=)"), label
+
+
+def test_tab_headers_have_no_timestamp_column():
+    """The Timestamp column was noise that broke two-column alignment with fields.
+
+    Removing it means every header in DIFF_TABS now has no "Timestamp" entry.
+    """
+
+    headers = [headers for _label, headers in board_diff.DIFF_TABS]
+
+    assert all("Timestamp" not in h for h in headers), headers
+
+
+def test_field_count_matches_header_count():
+    """Every parsed item's fields tuple must match the length of its tab headers."""
+
+    items, _ = board_diff.parse_board_items(board("system/v1/board.kicad_pcb"))
+    headers_by_tab = dict(board_diff.DIFF_TABS)
+
+    for tab, _layers, fields, _key in items:
+        assert len(fields) == len(headers_by_tab[tab]), (tab, fields, headers_by_tab[tab])

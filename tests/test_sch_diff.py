@@ -300,6 +300,25 @@ def test_fixture_sheets_show_their_own_changes():
     assert any("125 100" in row for row in wire_rows), wire_rows
 
 
+def test_tab_headers_have_no_timestamp_column():
+    """The Timestamp column was noise that broke two-column alignment with fields."""
+
+    headers = [headers for _label, headers in schematic_diff.SCHEMATIC_DIFF_TABS]
+
+    assert all("Timestamp" not in h for h in headers), headers
+
+
+def test_field_count_matches_header_count(tmp_path):
+    """Every parsed item's fields tuple must match the length of its tab headers."""
+
+    v1, _v2 = write_sheets(tmp_path)
+    items = schematic_diff.parse_schematic_items(v1)
+    headers_by_tab = dict(schematic_diff.SCHEMATIC_DIFF_TABS)
+
+    for tab, _layers, fields, _key in items:
+        assert len(fields) == len(headers_by_tab[tab]), (tab, fields, headers_by_tab[tab])
+
+
 def test_schematic_file_for_page_resolves_the_top_sheet(tmp_path):
     rev = make_revision(tmp_path)
 

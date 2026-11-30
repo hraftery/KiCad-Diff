@@ -13,10 +13,10 @@ from diff_tabs import render_diff_tabs
 
 
 SCHEMATIC_DIFF_TABS = [
-    ("Symbols", ("Library ID", "Position", "Unit", "Timestamp")),
+    ("Symbols", ("Library ID", "Position", "Unit")),
     ("Text", ("Text", "Position")),
     ("Labels", ("Type", "Text", "Shape", "Position")),
-    ("Wires", ("Start", "End", "Timestamp")),
+    ("Wires", ("Start", "End")),
     ("Arcs", ("Start", "End", "Angle", "Width")),
     ("Circles", ("Centre", "End", "Width")),
     ("Polylines", ("Points", "Width")),
@@ -83,16 +83,14 @@ def _schematic_item(node):
         unit_node = sexpr.child(node, "unit")
         unit = sexpr.atom(unit_node, 0) if unit_node is not None else ""
         position = sexpr.values(node, "at", 2)
-        stamp = sexpr.values(node, "uuid")
-        fields = (lib_id, position, unit, stamp)
+        fields = (lib_id, position, unit)
 
-        # Ignore the uuid when deciding whether a symbol changed.
-        return ("Symbols", fields, fields[:3])
+        return ("Symbols", fields, fields)
 
     if head == "wire":
         start, end = _wire_endpoints(node)
-        fields = (start, end, sexpr.values(node, "uuid"))
-        return ("Wires", fields, fields[:2])
+        fields = (start, end)
+        return ("Wires", fields, fields)
 
     if head in SCHEMATIC_LABEL_TYPES:
         shape_node = sexpr.child(node, "shape")

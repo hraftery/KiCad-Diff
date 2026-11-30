@@ -10,14 +10,14 @@ from diff_tabs import render_diff_tabs
 
 
 DIFF_TABS = [
-    ("Modules", ("Component", "Reference", "Position", "Timestamp")),
+    ("Modules", ("Component", "Reference", "Position")),
     ("Text", ("Text", "Position")),
     ("Vias", ("Coordinate", "Size", "Drill", "Layers", "Net")),
     ("FP Text", ("Reference", "Coordinate")),
     ("Pads", ("Number", "Type", "Shape", "Coordinate", "Size", "Layers", "Ratio")),
     ("Graphics", ("Start", "End", "Width", "Net")),
     ("Arcs", ("Start", "End", "Angle", "Width")),
-    ("Segments", ("Start", "End", "Width", "Net", "Timestamp")),
+    ("Segments", ("Start", "End", "Width", "Net")),
     ("Circles", ("Centre", "End", "Width")),
 ]
 
@@ -74,16 +74,10 @@ def _board_item(node):
             if fp_text is not None:
                 reference = sexpr.atom(fp_text, 1)
 
-        stamp = (
-            sexpr.values(node, "uuid")
-            or sexpr.values(node, "tstamp")
-            or sexpr.values(node, "tedit")
-        )
         position = sexpr.values(node, "at", 2)
-        fields = (sexpr.atom(node, 0), reference, position, stamp)
+        fields = (sexpr.atom(node, 0), reference, position)
 
-        # Ignore the uuid when deciding whether a footprint changed.
-        return ("Modules", layers, fields, fields[:3])
+        return ("Modules", layers, fields, fields)
 
     if head == "pad":
         fields = (
@@ -146,10 +140,8 @@ def _board_item(node):
             sexpr.values(node, "end", 2),
             sexpr.values(node, "width"),
             sexpr.values(node, "net"),
-            sexpr.values(node, "uuid") or sexpr.values(node, "tstamp"),
         )
-        # The uuid is displayed but not compared.
-        return ("Segments", layers, fields, fields[:4])
+        return ("Segments", layers, fields, fields)
 
     if head in ("gr_circle", "fp_circle"):
         fields = (
