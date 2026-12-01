@@ -162,6 +162,35 @@ a:hover {
     padding: 5px;
 }
 
+/* Buttons should only look *pressed* while they are held down.
+
+   Bootstrap 4 (4.4.1 here) applies its hover shade on :focus as well, so a
+   clicked button kept a dark background after release. Restore :focus to the
+   resting colour, and make hover a *lighter* shade than the resting colour so
+   hover can never be mistaken for the pressed state (the pointer usually stays
+   on the button after a click). Pressing keeps Bootstrap's darker :active
+   shade, whose selector is more specific than :hover. Keyboard focus still
+   gets a ring through :focus-visible, which mouse clicks do not trigger. */
+.btn-dark:focus,
+.btn-dark.focus {
+    background-color: #343a40;
+    border-color: #343a40;
+}
+
+.btn-dark:focus {
+    box-shadow: none;
+}
+
+/* Declared after :focus so a focused button that is hovered still shows hover. */
+.btn-dark:hover {
+    background-color: #495057;
+    border-color: #51585e;
+}
+
+.btn-dark:focus-visible {
+    box-shadow: 0 0 0 0.2rem rgba(82, 88, 93, 0.5);
+}
+
 * {
     box-sizing: border-box;
     color: #ddd;
