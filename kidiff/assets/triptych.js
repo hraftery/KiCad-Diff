@@ -273,7 +273,9 @@ function fit_to_diff_bbox(pan_zoom_object, images)
         );
     }
 
-    Promise.all(promises).then(function(bounds_list) {
+    // Promise is returned so callers can await the fit (and so their
+    // ``.catch(...)`` has something to attach to).
+    return Promise.all(promises).then(function(bounds_list) {
         var bounds = null;
 
         for (var i = 0; i < bounds_list.length; i++) {

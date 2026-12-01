@@ -176,3 +176,86 @@ def test_diff_bbox_excludes_other_layers():
     assert silks_bbox["x"] == 25
     assert silks_bbox["y"] == 20
     assert silks_bbox["width"] == 3
+
+
+ROTATED_FOOTPRINT = """(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+  )
+  (footprint "Test:Rotated"
+    (layer "F.Cu")
+    (at 100 100 90)
+    (property "Reference" "R1"
+      (at 0 10 90)
+      (layer "F.SilkS")
+    )
+    (pad "1" smd rect
+      (at 5 0 90)
+      (size 2 2)
+      (layers "F.Cu" "F.Mask")
+    )
+  )
+)
+"""
+
+
+def test_footprint_children_use_board_coordinates(tmp_path):
+    """Pads and fp_text store footprint-relative positions; the bbox needs board space.
+
+    A pad at (5, 0) inside a footprint at (100, 100, 90) sits at board
+    (100, 95) after the footprint's rotation, and a property at (0, 10) lands
+    at (110, 100). Treating those numbers as absolute would place diff items
+    near the board origin and blow the zoom-to-differences bbox out of the
+    plotted area.
+    """
+
+    path = tmp_path / "board.kicad_pcb"
+    path.write_text(ROTATED_FOOTPRINT, encoding="utf-8")
+
+    items, _ = board_diff.parse_board_items(str(path))
+
+    positions = {}
+    for tab, _layers, _fields, _key, item_positions in items:
+        positions[tab] = item_positions
+
+    # The footprint itself keeps its absolute anchor.
+    assert positions["Modules"] == [(100.0, 100.0)]
+
+    # The pad rotates with the footprint: +x local becomes -y on the board.
+    assert positions["Pads"] == [(100.0, 95.0)]
+
+    # The "Reference" property at local (0, 10) is one full turn of +y to +x.
+    assert positions["FP Text"] == [(110.0, 100.0)]
+
+
+def test_diff_bbox_stays_inside_the_plotted_board(tmp_path):
+    """A moved pad must be placed in board space, not near the file origin.
+
+    Regression test for footprint children being read as absolute coordinates.
+    Their small local offsets were unioned with the real board positions,
+    which pushed the PP-XB bbox to x=-7.65, y=-5.72 while the plotted board
+    only spans -1.76..300.95 by 12.58..250.79.
+
+    The fixture footprint sits at (20, 20) and only the pad changes, from
+    local (5, 0) to (7, 0). In board space that is 25..27 on y=20; reading the
+    local numbers as absolute would report 5..7 on y=0.
+    """
+
+    def board_with_pad_at(x):
+        return ROTATED_FOOTPRINT.replace(
+            '(at 100 100 90)\n    (property "Reference" "R1"\n      (at 0 10 90)',
+            '(at 20 20 0)\n    (property "Reference" "R1"\n      (at 0 10 0)',
+        ).replace("(at 5 0 90)", "(at {} 0 0)".format(x))
+
+    rev1 = tmp_path / "v1.kicad_pcb"
+    rev2 = tmp_path / "v2.kicad_pcb"
+    rev1.write_text(board_with_pad_at(5), encoding="utf-8")
+    rev2.write_text(board_with_pad_at(7), encoding="utf-8")
+
+    items1, _ = board_diff.parse_board_items(str(rev1))
+    items2, _ = board_diff.parse_board_items(str(rev2))
+    _html, bbox = board_diff.process_diff(items1, items2, "F.Cu")
+
+    # Only the pad moved; its local offset must land at the footprint anchor.
+    assert bbox == {"x": 25.0, "y": 20.0, "width": 2.0, "height": 0.0}, bbox

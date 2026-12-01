@@ -53,16 +53,53 @@ def item_layers(item):
     return [item.GetLayer()]
 
 
+def footprint_draw_items(footprint):
+    """Yield the items a footprint actually draws, each on its own layer(s).
+
+    ``FOOTPRINT.GetBoundingBox()`` covers the whole footprint but the footprint
+    itself has a single layer, so using it for crop bounds says nothing about
+    where the footprint draws on *other* layers. A through-hole pad, for
+    example, is drawn on every copper layer while the footprint sits on
+    ``F.Cu``: the pad ended up outside the ``B.Cu`` crop and was clipped.
+
+    Yield pads, graphical items and the visible reference/value texts with
+    their own layer sets so each layer's crop covers what it draws.
+    """
+
+    try:
+        pads = footprint.Pads()
+    except Exception:
+        pads = []
+
+    for pad in pads:
+        yield pad
+
+    try:
+        graphical = footprint.GraphicalItems()
+    except Exception:
+        graphical = []
+
+    for item in graphical:
+        yield item
+
+    for text in (footprint.Reference(), footprint.Value()):
+        try:
+            visible = text is not None and text.IsVisible()
+        except Exception:
+            visible = False
+
+        if visible:
+            yield text
+
+
 def board_item_layers(board):
     """Yield (item, layer_ids) for everything that can be plotted on a layer."""
 
-    collections = (
-        "GetFootprints",
-        "GetTracks",
-        "GetDrawings",
-    )
+    for footprint in board.GetFootprints():
+        for item in footprint_draw_items(footprint):
+            yield item, item_layers(item)
 
-    for name in collections:
+    for name in ("GetTracks", "GetDrawings"):
         getter = getattr(board, name, None)
 
         if getter is None:

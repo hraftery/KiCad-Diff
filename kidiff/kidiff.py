@@ -20,6 +20,7 @@ import errno
 import board_diff
 import schematic_diff
 import file_cmp
+import svg_view_box
 
 import urllib
 
@@ -224,6 +225,17 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
     if not plot1_stdout or not plot2_stdout:
         print("ERROR: Something happened with {}".format(settings.plot_prog))
         exit(1)
+
+    # Each revision is cropped to its own content, so a layer that grew between
+    # revisions gets a different viewBox. The triptych overlays the two SVGs in
+    # one image box, which would draw them at different scales; give each
+    # matching layer SVG the union of the two boxes so the overlay is 1:1.
+    # Frame plots keep the full-page viewBox, which already matches.
+    if not plot_page_frame:
+        svg_view_box.align_directories(
+            os.path.join(commit1_output_path, "pcb"),
+            os.path.join(commit2_output_path, "pcb"),
+        )
 
     return commit1_hash, commit2_hash
 

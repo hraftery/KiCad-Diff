@@ -4,6 +4,8 @@ Used by kidiff.py to build the tabbed tables at the bottom of board
 triptych pages.
 """
 
+import math
+
 import sexpr
 
 from diff_tabs import render_diff_tabs
@@ -77,6 +79,62 @@ def _points_from(texts):
     return [p for p in (_parse_point(text) for text in texts) if p is not None]
 
 
+def _footprint_placement(node):
+    """Return ``(x, y, angle)`` for a footprint/module node, or None.
+
+    The angle is in degrees, as stored in the file. Footprint children (pads,
+    texts, properties, fp_* graphics) are positioned relative to this anchor
+    and rotated by this angle.
+    """
+
+    values = sexpr.values(node, "at", 3)
+
+    if not values:
+        return None
+
+    parts = values.split()
+
+    try:
+        x = float(parts[0])
+        y = float(parts[1])
+    except (IndexError, ValueError):
+        return None
+
+    angle = 0.0
+
+    if len(parts) >= 3:
+        try:
+            angle = float(parts[2])
+        except ValueError:
+            angle = 0.0
+
+    return (x, y, angle)
+
+
+def _apply_placement(point, placement):
+    """Map a footprint-relative point into board coordinates.
+
+    KiCad stores board Y downwards, and rotates footprint children with
+    ``x' = x*cos + y*sin``, ``y' = -x*sin + y*cos`` (see RotatePoint), then
+    translates by the footprint anchor.
+    """
+
+    if placement is None:
+        return point
+
+    px, py = point
+    tx, ty, angle = placement
+
+    if not angle:
+        return (tx + px, ty + py)
+
+    radians = math.radians(angle)
+    cos_a = math.cos(radians)
+    sin_a = math.sin(radians)
+
+    return (tx + px * cos_a + py * sin_a, ty - px * sin_a + py * cos_a)
+
+
 def _positions_of(node):
     """Return a list of (x, y) tuples describing where the node sits on the board.
 
@@ -126,10 +184,14 @@ def _positions_of(node):
     return []
 
 
-def _board_item(node):
+def _board_item(node, placement=None):
     """Return (tab, layers, fields, key, positions) for a board primitive, or None.
 
-    ``positions`` is a list of (x, y) tuples used by the diff bbox.
+    ``positions`` is a list of (x, y) tuples used by the diff bbox. Footprint
+    children store their ``at``/``start``/``end`` coordinates relative to the
+    footprint, so ``placement`` (the parent footprint's ``(x, y, angle)``) is
+    applied to those positions to put them in board space. The displayed
+    ``fields`` are left as written in the file.
     """
 
     if not node or not isinstance(node[0], str):
@@ -137,6 +199,7 @@ def _board_item(node):
 
     head = node[0]
     layers = _layers(node)
+    positions = [_apply_placement(point, placement) for point in _positions_of(node)]
 
     if head in ("footprint", "module"):
         reference = ""
@@ -151,7 +214,7 @@ def _board_item(node):
         position = sexpr.values(node, "at", 2)
         fields = (sexpr.atom(node, 0), reference, position)
 
-        return ("Modules", layers, fields, fields, _positions_of(node))
+        return ("Modules", layers, fields, fields, positions)
 
     if head == "pad":
         fields = (
@@ -163,22 +226,22 @@ def _board_item(node):
             sexpr.values(node, "layers"),
             sexpr.values(node, "roundrect_rratio"),
         )
-        return ("Pads", layers, fields, fields, _positions_of(node))
+        return ("Pads", layers, fields, fields, positions)
 
     if head == "property":
         name = sexpr.atom(node, 0)
         if name not in ("Reference", "Value"):
             return None
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
-        return ("FP Text", layers, fields, fields, _positions_of(node))
+        return ("FP Text", layers, fields, fields, positions)
 
     if head == "fp_text":
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
-        return ("FP Text", layers, fields, fields, _positions_of(node))
+        return ("FP Text", layers, fields, fields, positions)
 
     if head == "gr_text":
         fields = (sexpr.atom(node, 0), sexpr.values(node, "at", 2))
-        return ("Text", layers, fields, fields, _positions_of(node))
+        return ("Text", layers, fields, fields, positions)
 
     if head == "via":
         fields = (
@@ -188,7 +251,7 @@ def _board_item(node):
             sexpr.values(node, "layers"),
             sexpr.values(node, "net"),
         )
-        return ("Vias", layers, fields, fields, _positions_of(node))
+        return ("Vias", layers, fields, fields, positions)
 
     if head == "gr_line":
         fields = (
@@ -197,7 +260,7 @@ def _board_item(node):
             sexpr.width(node),
             sexpr.values(node, "net"),
         )
-        return ("Graphics", layers, fields, fields, _positions_of(node))
+        return ("Graphics", layers, fields, fields, positions)
 
     if head in ("gr_arc", "fp_arc", "arc"):
         fields = (
@@ -206,7 +269,7 @@ def _board_item(node):
             sexpr.values(node, "angle"),
             sexpr.width(node),
         )
-        return ("Arcs", layers, fields, fields, _positions_of(node))
+        return ("Arcs", layers, fields, fields, positions)
 
     if head == "segment":
         fields = (
@@ -215,7 +278,7 @@ def _board_item(node):
             sexpr.values(node, "width"),
             sexpr.values(node, "net"),
         )
-        return ("Segments", layers, fields, fields, _positions_of(node))
+        return ("Segments", layers, fields, fields, positions)
 
     if head in ("gr_circle", "fp_circle"):
         fields = (
@@ -223,23 +286,30 @@ def _board_item(node):
             sexpr.values(node, "end", 2),
             sexpr.width(node),
         )
-        return ("Circles", layers, fields, fields, _positions_of(node))
+        return ("Circles", layers, fields, fields, positions)
 
     return None
 
 
-def _collect_items(node, items):
+def _collect_items(node, items, placement=None):
     head = node[0] if node and isinstance(node[0], str) else ""
 
-    found = _board_item(node)
+    found = _board_item(node, placement)
     if found is not None:
         items.append(found)
 
-    # Footprints contain pads and text items; other primitives do not.
+    # Footprints contain pads and text items, which are positioned relative to
+    # the footprint. Pass the footprint's placement down so those positions can
+    # be mapped into board coordinates for the diff bbox.
+    child_placement = placement
+
+    if head in ("footprint", "module"):
+        child_placement = _footprint_placement(node)
+
     if head in ("footprint", "module") or head not in DIFF_ITEM_HEADS:
         for part in node[1:]:
             if isinstance(part, list):
-                _collect_items(part, items)
+                _collect_items(part, items, child_placement)
 
 
 def parse_board_items(board_path):

@@ -73,6 +73,21 @@ def zoom_page():
             browser.close()
 
 
+@pytest.fixture
+def page_errors(zoom_page):
+    """Collect uncaught JS exceptions raised by the page under test.
+
+    The zoom buttons attach ``.catch()`` to the promise each fit function
+    returns, so a fit function that forgets to return its promise throws a
+    TypeError while still appearing to work (the fit itself is scheduled
+    before the return). Asserting on this list is what catches that.
+    """
+
+    errors = []
+    zoom_page.on("pageerror", lambda exc: errors.append(str(exc)))
+    return errors
+
+
 def _pcb_layer_href(page):
     """Return the href of a PCB layer triptych page (the F_Cu layer)."""
 
@@ -247,7 +262,7 @@ def test_diff_bbox_is_embedded_in_schematic_page(git_repo, tmp_path):
     assert bbox["width"] == pytest.approx(60.0)
 
 
-def test_zoom_to_differences_centers_on_changed_items(git_repo, zoom_page, tmp_path):
+def test_zoom_to_differences_centers_on_changed_items(git_repo, zoom_page, page_errors, tmp_path):
     """Clicking "Zoom to differences" pans/zooms to the diff bbox.
 
     The button's effect has to differ from the initial "Zoom to Fit" view, so
@@ -306,8 +321,12 @@ def test_zoom_to_differences_centers_on_changed_items(git_repo, zoom_page, tmp_p
         assert centre_x == pytest.approx(sizes["width"] / 2, abs=5.0)
         assert centre_y == pytest.approx(sizes["height"] / 2, abs=5.0)
 
+        # Clicking must not raise: the handler attaches .catch() to the promise
+        # fit_to_diff_bbox returns.
+        assert page_errors == [], page_errors
 
-def test_zoom_to_differences_falls_back_on_schematic_page(git_repo, zoom_page, tmp_path):
+
+def test_zoom_to_differences_falls_back_on_schematic_page(git_repo, zoom_page, page_errors, tmp_path):
     """On schematic pages the button zooms to the bbox (not the whole page).
 
     Schematic SVGs are not cropped, so "Zoom to Fit" shows the entire A4 page.
@@ -346,3 +365,5 @@ def test_zoom_to_differences_falls_back_on_schematic_page(git_repo, zoom_page, t
 
         zoom = zoom_page.evaluate("pan_zoom_diff.getSizes().realZoom")
         assert zoom > 5, "zoom did not increase beyond the page-fit level"
+
+        assert page_errors == [], page_errors

@@ -68,7 +68,22 @@ def zoom_page():
             browser.close()
 
 
-def test_zoom_to_content_fits_viewport(git_repo, zoom_page, tmp_path):
+@pytest.fixture
+def page_errors(zoom_page):
+    """Collect uncaught JS exceptions raised by the page under test.
+
+    The zoom buttons attach ``.catch()`` to the promise each fit function
+    returns, so a fit function that forgets to return its promise throws a
+    TypeError while still appearing to work (the fit itself is scheduled
+    before the return). Asserting on this list is what catches that.
+    """
+
+    errors = []
+    zoom_page.on("pageerror", lambda exc: errors.append(str(exc)))
+    return errors
+
+
+def test_zoom_to_content_fits_viewport(git_repo, zoom_page, page_errors, tmp_path):
     """Clicking "Zoom to content" (#diff-fit) fits the drawing into the viewport.
 
     The generated SVG layer is much wider (30 mm) than it is tall, so fitting
@@ -121,6 +136,11 @@ def test_zoom_to_content_fits_viewport(git_repo, zoom_page, tmp_path):
 
         # --- the fit is reasonable ---------------------------------------
         _assert_fitted(_content_geometry(zoom_page))
+
+        # The zoom buttons must not raise. fit_to_diff_bbox/fit_to_content
+        # return promises that the click handlers attach .catch() to, so a
+        # missing return surfaces as a page error while the zoom still works.
+        assert page_errors == [], page_errors
 
 
 def _assert_fitted(geometry):
@@ -179,6 +199,43 @@ def test_zoom_to_fit_enabled_with_frame_plotted(git_repo, zoom_page, tmp_path):
 
         after = _read_pan_zoom(zoom_page)
         assert after["realZoom"] != pytest.approx(before["realZoom"])
+
+
+def test_pcb_revisions_share_a_view_box(git_repo, tmp_path):
+    """Both revisions' layer SVGs must share one viewBox so the overlay is 1:1.
+
+    The fixture's F.Cu line grows from 40 mm to 45 mm between revisions, so the
+    plotter's per-revision crop used to produce two different boxes and the
+    triptych drew the two images at different scales. After kidiff aligns them,
+    both files must carry the union box.
+    """
+
+    repo, board_relpath, rev1, rev2 = git_repo
+    output_dir = tmp_path / "out"
+
+    with helpers.run_kidiff(
+        repo, board_relpath, rev1, rev2, str(output_dir), helpers.free_port(), KICAD_CLI
+    ):
+        def view_box(path):
+            head = open(path, encoding="utf-8").read(2000)
+            match = re.search(r'\bviewBox="([^"]+)"', head)
+            assert match, "no viewBox in {}".format(path)
+            return [float(value) for value in match.group(1).split()]
+
+        fcu1 = glob.glob(os.path.join(str(output_dir), rev1, "pcb", "board-00-F_Cu.svg"))
+        fcu2 = glob.glob(os.path.join(str(output_dir), rev2, "pcb", "board-00-F_Cu.svg"))
+        assert fcu1 and fcu2
+
+        box1 = view_box(fcu1[0])
+        box2 = view_box(fcu2[0])
+
+    # Without the alignment these are the two different per-revision crops
+    # (~50 mm and ~55 mm wide for the fixture), so equality is the regression.
+    assert box1 == pytest.approx(box2)
+
+    # The shared box is the union, so it is the wider of the two crops, not the
+    # narrower one: the shorter revision alone would only be ~50 mm wide.
+    assert box1[2] > 52.0, box1
 
 
 def test_svg_view_flags_are_written(git_repo, tmp_path):
