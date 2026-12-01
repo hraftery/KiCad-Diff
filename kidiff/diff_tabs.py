@@ -2,6 +2,10 @@
 
 Shared by board_diff and schematic_diff. The tab structure, the item lists,
 and which items appear on a page are all decided by the caller.
+
+Items are (tab, layers, fields, key, positions) tuples. ``positions`` is a list
+of (x, y) tuples used to compute the diff bounding box (returned alongside the
+HTML so the triptych page can offer a "Zoom to differences" view).
 """
 
 import html
@@ -9,12 +13,29 @@ import html
 from difflib import SequenceMatcher
 
 
+def _bbox_of_points(points):
+    """Union bounding box of an iterable of (x, y) tuples, or None if empty."""
+
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+
+    if not xs:
+        return None
+
+    x_min = min(xs)
+    x_max = max(xs)
+    y_min = min(ys)
+    y_max = max(ys)
+
+    return {"x": x_min, "y": y_min, "width": x_max - x_min, "height": y_max - y_min}
+
+
 def render_diff_tabs(tabs, items1, items2, match):
     """Render the tabbed diff tables for one triptych page.
 
-    tabs is the (label, headers) list to render. items are (tab, layers,
-    fields, key) tuples for the two revisions; the key is what is compared
-    and the fields are what is displayed.
+    Returns (html, bbox). ``html`` is the tabbed tables markup. ``bbox`` is the
+    union bounding box of positions from every changed/added/removed item on
+    the page (across all tabs), or ``None`` when nothing differs.
     """
 
     tsl = """
@@ -49,6 +70,11 @@ def render_diff_tabs(tabs, items1, items2, match):
     checked = "checked='checked'"
     final = ""
 
+    # Bounding box of every primitive that shows up in the diff on this page.
+    # Built tab-by-tab and unioned at the end so we do not rely on the renderer
+    # to expose positions separately.
+    bbox_points = []
+
     for tabn, (label, headers) in enumerate(tabs):
         matched1 = [
             item for item in items1
@@ -63,6 +89,8 @@ def render_diff_tabs(tabs, items1, items2, match):
         keys2 = [item[3] for item in matched2]
         fields1 = [item[2] for item in matched1]
         fields2 = [item[2] for item in matched2]
+        positions1 = [item[4] for item in matched1]
+        positions2 = [item[4] for item in matched2]
 
         # A tab with no changed entries (equal keys produce no rows) is
         # marked so an empty table does not look like a mistake.
@@ -76,15 +104,17 @@ def render_diff_tabs(tabs, items1, items2, match):
 
         for tag, i1, i2, j1, j2 in SequenceMatcher(None, keys1, keys2).get_opcodes():
             if tag in ("delete", "replace"):
-                for fields in fields1[i1:i2]:
+                for fields, positions in zip(fields1[i1:i2], positions1[i1:i2]):
                     tbL += "<tr>" + "".join(
                         "<td>{}</td>".format(html.escape(str(value))) for value in fields
                     ) + "</tr>\n"
+                    bbox_points.extend(positions)
             if tag in ("insert", "replace"):
-                for fields in fields2[j1:j2]:
+                for fields, positions in zip(fields2[j1:j2], positions2[j1:j2]):
                     tbR += "<tr>" + "".join(
                         "<td>{}</td>".format(html.escape(str(value))) for value in fields
                     ) + "</tr>\n"
+                    bbox_points.extend(positions)
 
         combined = (
             tsl + tbL + "</table></div></div>\n"
@@ -93,4 +123,5 @@ def render_diff_tabs(tabs, items1, items2, match):
         final += top1.format(tabn=tabn, content=combined, label=display_label, checked=checked)
         checked = ""
 
-    return "<div class = 'tabbed'>" + final + "</div>" + clearfix
+    html_text = "<div class = 'tabbed'>" + final + "</div>" + clearfix
+    return html_text, _bbox_of_points(bbox_points)

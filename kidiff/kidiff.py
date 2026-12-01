@@ -8,6 +8,7 @@
 import argparse
 import os
 import io
+import json
 import shutil
 import re
 import signal
@@ -735,17 +736,15 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
                 "board_title": board_title,
             }
 
-            triptych_data = custom_page.triptych_html.format(**triptych_values)
-
-            triptych_out_html.write(triptych_data)
-
             if layer_id >= 0:
                 canonical_layer = board_layer_names.get(layer_id, layer_name_orig)
-                processed = board_diff.process_diff(board1_items, board2_items, canonical_layer)
+                diff_html, diff_bbox = board_diff.process_diff(board1_items, board2_items, canonical_layer)
+                processed = diff_html
             else:
                 sch_items1 = schematic_diff.parse_schematic_items(sch_path1) if sch_path1 else []
                 sch_items2 = schematic_diff.parse_schematic_items(sch_path2) if sch_path2 else []
-                processed = schematic_diff.process_schematic_diff(sch_items1, sch_items2)
+                diff_html, diff_bbox = schematic_diff.process_schematic_diff(sch_items1, sch_items2)
+                processed = diff_html
 
                 # A sheet added or removed in one revision is a real diff (its
                 # items show as added/removed), so only warn when the page
@@ -753,8 +752,19 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
                 # mapping would render as silently empty tables.
                 if sch_path1 is None and sch_path2 is None:
                     processed = schematic_diff.schematic_diff_warning(file_name) + processed
-            processed += custom_page.triptych_footer
 
+            # Embed the diff bounding box in the page so the "Zoom to differences"
+            # button can pan/zoom there in one click. The bbox is in mm, which is
+            # what the SVG viewBox is in, so the coordinates line up directly.
+            triptych_values["diff_bbox_json"] = json.dumps(diff_bbox)
+            triptych_data = custom_page.triptych_html.format(**triptych_values)
+
+            triptych_out_html.write(triptych_data)
+
+            # Append the footer (script tag for triptych.js + closing tags) to
+            # ``processed`` so the on-disk file and the live re-rendered page
+            # both include it; render_live_triptych() emits ``diff_html`` as-is.
+            processed += custom_page.triptych_footer
             triptych_out_html.write(processed)
 
             live_page_data["triptych"][triptych_html] = {

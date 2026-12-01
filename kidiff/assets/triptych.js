@@ -19,13 +19,28 @@ function valid_rect(rect)
         && rect.height > 0;
 }
 
+// Like valid_rect, but a zero width or height is allowed. Diff bounding boxes
+// collapse to a line when every changed primitive shares one coordinate (e.g.
+// a wire that only got longer along x), and those still need to be unioned
+// rather than silently dropped.
+function valid_rect_extent(rect)
+{
+    return rect
+        && isFinite(rect.x)
+        && isFinite(rect.y)
+        && isFinite(rect.width)
+        && isFinite(rect.height)
+        && rect.width >= 0
+        && rect.height >= 0;
+}
+
 function rect_union(a, b)
 {
-    if (!valid_rect(a)) {
+    if (!valid_rect_extent(a)) {
         return b;
     }
 
-    if (!valid_rect(b)) {
+    if (!valid_rect_extent(b)) {
         return a;
     }
 
@@ -87,15 +102,19 @@ function get_svg_view_box(url)
         .then(function(text) {
             var box_match = /<svg\b[^>]*?\bviewBox="\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)[\s,]+([-\d.eE+]+)/.exec(text);
 
+            var x = box_match ? parseFloat(box_match[1]) : NaN;
+            var y = box_match ? parseFloat(box_match[2]) : NaN;
             var width = box_match ? parseFloat(box_match[3]) : NaN;
             var height = box_match ? parseFloat(box_match[4]) : NaN;
 
-            if (!(width > 0 && height > 0)) {
+            if (!(width > 0 && height > 0) || !isFinite(x) || !isFinite(y)) {
                 svg_view_box_cache[url] = null;
                 return null;
             }
 
             svg_view_box_cache[url] = {
+                x: x,
+                y: y,
                 width: width,
                 height: height
             };
@@ -218,6 +237,130 @@ function fit_to_content(pan_zoom_object, images)
             - content_bounds.y * actual_scale;
 
         pan_zoom_object.pan({x: pan_x, y: pan_y});
+    });
+}
+
+// Pad a target rect so the fit does not pinch the diff to the very edge of
+// the viewport. Pixels in image-box coordinates (where the SVG <image> draws
+// its letterboxed content), so the padding stays meaningful even when the
+// bbox itself collapses to a line.
+var DIFF_FIT_PADDING = 10;
+
+function fit_to_diff_bbox(pan_zoom_object, images)
+{
+    if (!diff_bbox) {
+        // The button is supposed to be disabled when there is no positional
+        // diff, so a click reaching here would only mean someone called the
+        // function directly. Bail out instead of silently doing something
+        // else (a fit-to-content fallback would be misleading: this button
+        // promises a zoom to the diff, not a zoom to the page).
+        console.warn("[kidiff fit] no diff bounding box; ignoring click");
+        return Promise.resolve();
+    }
+
+    // diff_bbox is in millimetres, the same units as the SVG viewBox. The
+    // <image> element letterboxes its viewBox into its image box; map into
+    // image-box coordinates so the fit lands where the user actually sees
+    // the change. With two overlaid images we union the two rects.
+    var promises = [];
+
+    for (var i = 0; i < images.length; i++) {
+        promises.push(
+            _diff_bbox_in_image_coords(images[i]).catch(function(error) {
+                console.warn("[kidiff fit] could not measure image", error);
+                return null;
+            })
+        );
+    }
+
+    Promise.all(promises).then(function(bounds_list) {
+        var bounds = null;
+
+        for (var i = 0; i < bounds_list.length; i++) {
+            bounds = rect_union(bounds, bounds_list[i]);
+        }
+
+        if (!bounds) {
+            console.warn("[kidiff fit] no image bounds available, falling back to fit()");
+            pan_zoom_object.fit();
+            pan_zoom_object.center();
+            return;
+        }
+
+        // Apply padding before validating: a degenerate bbox (e.g. a horizontal
+        // line that collapses to height=0) is still meaningful to fit on, and
+        // the padding gives it a non-zero extent so the rest of the math works.
+        var padded = {
+            x: bounds.x - DIFF_FIT_PADDING,
+            y: bounds.y - DIFF_FIT_PADDING,
+            width: bounds.width + 2 * DIFF_FIT_PADDING,
+            height: bounds.height + 2 * DIFF_FIT_PADDING,
+        };
+
+        if (!valid_rect(padded)) {
+            console.warn("[kidiff fit] diff bbox could not be mapped, falling back to fit()");
+            pan_zoom_object.fit();
+            pan_zoom_object.center();
+            return;
+        }
+
+        var sizes = pan_zoom_object.getSizes();
+        var viewport_width = sizes.width;
+        var viewport_height = sizes.height;
+
+        var scale = Math.min(
+            viewport_width / padded.width,
+            viewport_height / padded.height
+        ) * FIT_MARGIN;
+
+        var current_absolute_zoom = sizes.realZoom;
+        var current_relative_zoom = pan_zoom_object.getZoom();
+        var original_zoom = current_absolute_zoom / current_relative_zoom;
+        var relative_zoom = scale / original_zoom;
+
+        pan_zoom_object.zoom(relative_zoom);
+
+        var actual_scale = pan_zoom_object.getSizes().realZoom;
+        var pan_x = (viewport_width - padded.width * actual_scale) / 2
+            - padded.x * actual_scale;
+        var pan_y = (viewport_height - padded.height * actual_scale) / 2
+            - padded.y * actual_scale;
+
+        pan_zoom_object.pan({x: pan_x, y: pan_y});
+    });
+}
+
+function _diff_bbox_in_image_coords(image)
+{
+    // diff_bbox lives in the SVG's user units (mm for cropped PCB and
+    // schematic SVGs alike). Convert it to image-box pixels using the same
+    // aspect-ratio mapping get_image_content_bounds uses, so the fit lands
+    // where the user actually sees the change rather than on an empty part
+    // of the letterbox.
+    var href = get_image_href(image);
+    var image_box = get_image_element_box(image);
+
+    if (!href || !valid_rect(image_box)) {
+        return Promise.resolve(null);
+    }
+
+    var url = new URL(href, window.location.href).href;
+
+    return get_svg_view_box(url).then(function(view_box) {
+        if (!view_box) {
+            return image_box;
+        }
+
+        var mapped = map_aspect_to_image_rect(view_box.width / view_box.height, image_box);
+        var scale_x = mapped.width / view_box.width;
+        var scale_y = mapped.height / view_box.height;
+
+        return {
+            x: mapped.x + (diff_bbox.x - view_box.x) * scale_x,
+            y: mapped.y + (diff_bbox.y - view_box.y) * scale_y,
+            width: diff_bbox.width * scale_x,
+            height: diff_bbox.height * scale_y,
+        };
     });
 }
 
@@ -394,6 +537,26 @@ window.onload = function()
             var images = document.querySelectorAll('#svg-compo-diff image');
 
             fit_to_content(pan_zoom_diff, images).catch(function(error) {
+                console.error("[kidiff fit] failed", error);
+            });
+        }
+    );
+
+    // The "Zoom to differences" button has nothing to aim at when the page
+    // has no positional diff (e.g. identical source files, or a schematic
+    // page whose sheet could not be resolved). Disable it so the button
+    // visibly says "no diff" instead of silently doing something else.
+    var diff_zoom_button = document.getElementById('diff-zoom-differences');
+    if (!diff_bbox) {
+        diff_zoom_button.disabled = true;
+        diff_zoom_button.title = "No positional differences on this page";
+    }
+
+    document.getElementById('diff-zoom-differences').addEventListener(
+        'click', function(ev) {
+            ev.preventDefault();
+            var images = document.querySelectorAll('#svg-compo-diff image');
+            fit_to_diff_bbox(pan_zoom_diff, images).catch(function(error) {
                 console.error("[kidiff fit] failed", error);
             });
         }

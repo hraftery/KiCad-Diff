@@ -55,8 +55,82 @@ def _layer_matches(layers, canonical):
     return False
 
 
+def _parse_point(text):
+    """Return (x, y) parsed from a 'x y' string, or None when unparseable."""
+
+    if not text:
+        return None
+
+    parts = text.split()
+    if len(parts) < 2:
+        return None
+
+    try:
+        return (float(parts[0]), float(parts[1]))
+    except ValueError:
+        return None
+
+
+def _points_from(texts):
+    """List of (x, y) tuples from a list of 'x y' strings, skipping blanks."""
+
+    return [p for p in (_parse_point(text) for text in texts) if p is not None]
+
+
+def _positions_of(node):
+    """Return a list of (x, y) tuples describing where the node sits on the board.
+
+    Used by the diff bbox to find the spatial extent of changed primitives.
+    Positions are in millimetres, matching the SVG viewBox the plotters write.
+    Returns an empty list when the node has no parseable position.
+    """
+
+    head = node[0] if node and isinstance(node[0], str) else ""
+
+    if head in ("footprint", "module"):
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head == "pad":
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head in ("property", "fp_text", "gr_text"):
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head == "via":
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head == "gr_line":
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head in ("gr_arc", "fp_arc", "arc"):
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head == "segment":
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head in ("gr_circle", "fp_circle"):
+        return _points_from([
+            sexpr.values(node, "center", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    return []
+
+
 def _board_item(node):
-    """Return (tab, layers, fields, key) for a board primitive, or None."""
+    """Return (tab, layers, fields, key, positions) for a board primitive, or None.
+
+    ``positions`` is a list of (x, y) tuples used by the diff bbox.
+    """
 
     if not node or not isinstance(node[0], str):
         return None
@@ -77,7 +151,7 @@ def _board_item(node):
         position = sexpr.values(node, "at", 2)
         fields = (sexpr.atom(node, 0), reference, position)
 
-        return ("Modules", layers, fields, fields)
+        return ("Modules", layers, fields, fields, _positions_of(node))
 
     if head == "pad":
         fields = (
@@ -89,22 +163,22 @@ def _board_item(node):
             sexpr.values(node, "layers"),
             sexpr.values(node, "roundrect_rratio"),
         )
-        return ("Pads", layers, fields, fields)
+        return ("Pads", layers, fields, fields, _positions_of(node))
 
     if head == "property":
         name = sexpr.atom(node, 0)
         if name not in ("Reference", "Value"):
             return None
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
-        return ("FP Text", layers, fields, fields)
+        return ("FP Text", layers, fields, fields, _positions_of(node))
 
     if head == "fp_text":
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
-        return ("FP Text", layers, fields, fields)
+        return ("FP Text", layers, fields, fields, _positions_of(node))
 
     if head == "gr_text":
         fields = (sexpr.atom(node, 0), sexpr.values(node, "at", 2))
-        return ("Text", layers, fields, fields)
+        return ("Text", layers, fields, fields, _positions_of(node))
 
     if head == "via":
         fields = (
@@ -114,7 +188,7 @@ def _board_item(node):
             sexpr.values(node, "layers"),
             sexpr.values(node, "net"),
         )
-        return ("Vias", layers, fields, fields)
+        return ("Vias", layers, fields, fields, _positions_of(node))
 
     if head == "gr_line":
         fields = (
@@ -123,7 +197,7 @@ def _board_item(node):
             sexpr.width(node),
             sexpr.values(node, "net"),
         )
-        return ("Graphics", layers, fields, fields)
+        return ("Graphics", layers, fields, fields, _positions_of(node))
 
     if head in ("gr_arc", "fp_arc", "arc"):
         fields = (
@@ -132,7 +206,7 @@ def _board_item(node):
             sexpr.values(node, "angle"),
             sexpr.width(node),
         )
-        return ("Arcs", layers, fields, fields)
+        return ("Arcs", layers, fields, fields, _positions_of(node))
 
     if head == "segment":
         fields = (
@@ -141,7 +215,7 @@ def _board_item(node):
             sexpr.values(node, "width"),
             sexpr.values(node, "net"),
         )
-        return ("Segments", layers, fields, fields)
+        return ("Segments", layers, fields, fields, _positions_of(node))
 
     if head in ("gr_circle", "fp_circle"):
         fields = (
@@ -149,7 +223,7 @@ def _board_item(node):
             sexpr.values(node, "end", 2),
             sexpr.width(node),
         )
-        return ("Circles", layers, fields, fields)
+        return ("Circles", layers, fields, fields, _positions_of(node))
 
     return None
 
@@ -207,6 +281,11 @@ def process_diff(items1, items2, canonical_layer):
     items1/items2 come from parse_board_items() for the two revisions.
     canonical_layer is the board-file layer name (e.g. "F.Cu"); only items on
     that layer appear in the tables.
+
+    Returns (html, bbox). ``html`` is the tabbed tables markup. ``bbox`` is the
+    union of positions of every changed/added/removed primitive on this layer,
+    as ``{x, y, width, height}`` in millimetres, or ``None`` when the layer has
+    no positional diff (the SVG viewBox is also in mm, so they line up).
     """
 
     return render_diff_tabs(

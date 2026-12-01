@@ -64,18 +64,136 @@ def _wire_endpoints(node):
     return "", ""
 
 
+def _parse_point(text):
+    """Return (x, y) parsed from a 'x y' string, or None when unparseable."""
+
+    if not text:
+        return None
+
+    parts = text.split()
+    if len(parts) < 2:
+        return None
+
+    try:
+        return (float(parts[0]), float(parts[1]))
+    except ValueError:
+        return None
+
+
+def _points_from(texts):
+    """List of (x, y) tuples from a list of 'x y' strings, skipping blanks."""
+
+    return [p for p in (_parse_point(text) for text in texts) if p is not None]
+
+
+def _rect_corners(position_text, size_text):
+    """Two opposing corners of a rectangle defined by an anchor and a size.
+
+    Used for sheet sub-blocks: the bounding box has to cover the whole block,
+    not just its (at ...) anchor, so a moved sub-sheet does not get clipped to
+    its top-left corner.
+    """
+
+    anchor = _parse_point(position_text)
+    size = _parse_point(size_text)
+
+    if anchor is None or size is None:
+        return []
+
+    x, y = anchor
+    sx, sy = size
+    return [(x, y), (x + sx, y + sy)]
+
+
+def _polyline_points(node):
+    """Return every (x, y) in a polyline's (pts ...) list."""
+
+    pts = sexpr.child(node, "pts")
+    if pts is None:
+        return []
+
+    return _points_from(sexpr.point_values(part) for part in pts[1:] if isinstance(part, list))
+
+
+def _positions_of(node):
+    """Return a list of (x, y) tuples describing where the node sits in the sheet.
+
+    Positions are in millimetres, matching the SVG viewBox kicad-cli writes.
+    Returns an empty list when the node has no parseable position.
+    """
+
+    head = node[0] if node and isinstance(node[0], str) else ""
+
+    if head == "symbol":
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head == "wire":
+        start, end = _wire_endpoints(node)
+        return _points_from([start, end])
+
+    if head in SCHEMATIC_LABEL_TYPES:
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head == "text":
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head in ("junction", "no_connect"):
+        return _points_from([sexpr.values(node, "at", 2)])
+
+    if head == "circle":
+        return _points_from([
+            sexpr.values(node, "center", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head == "arc":
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head == "rectangle":
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head == "polyline":
+        return _polyline_points(node)
+
+    if head == "curve":
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "ctrl1", 2),
+            sexpr.values(node, "ctrl2", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head == "sheet":
+        return _rect_corners(
+            sexpr.values(node, "at", 2),
+            sexpr.values(node, "size", 2),
+        )
+
+    return []
+
+
 def _sheet_property(node, name):
     prop = sexpr.named_child(node, "property", name)
     return sexpr.atom(prop, 1) if prop is not None else ""
 
 
 def _schematic_item(node):
-    """Return (tab, fields, key) for a placed schematic primitive, or None."""
+    """Return (tab, fields, key, positions) for a placed schematic primitive, or None.
+
+    ``positions`` is a list of (x, y) tuples used by the diff bbox.
+    """
 
     if not node or not isinstance(node[0], str):
         return None
 
     head = node[0]
+    positions = _positions_of(node)
 
     if head == "symbol":
         lib_id_node = sexpr.child(node, "lib_id")
@@ -85,28 +203,28 @@ def _schematic_item(node):
         position = sexpr.values(node, "at", 2)
         fields = (lib_id, position, unit)
 
-        return ("Symbols", fields, fields)
+        return ("Symbols", fields, fields, positions)
 
     if head == "wire":
         start, end = _wire_endpoints(node)
         fields = (start, end)
-        return ("Wires", fields, fields)
+        return ("Wires", fields, fields, positions)
 
     if head in SCHEMATIC_LABEL_TYPES:
         shape_node = sexpr.child(node, "shape")
         shape = sexpr.atom(shape_node, 0) if shape_node is not None else ""
         fields = (SCHEMATIC_LABEL_TYPES[head], sexpr.atom(node, 0), shape,
                   sexpr.values(node, "at", 2))
-        return ("Labels", fields, (head,) + fields[1:])
+        return ("Labels", fields, (head,) + fields[1:], positions)
 
     if head == "text":
         fields = (sexpr.atom(node, 0), sexpr.values(node, "at", 2))
-        return ("Text", fields, fields)
+        return ("Text", fields, fields, positions)
 
     if head in ("junction", "no_connect"):
         fields = (sexpr.values(node, "at", 2),)
         tab = "Junctions" if head == "junction" else "No Connects"
-        return (tab, fields, fields)
+        return (tab, fields, fields, positions)
 
     if head == "circle":
         fields = (
@@ -114,7 +232,7 @@ def _schematic_item(node):
             sexpr.values(node, "end", 2),
             sexpr.width(node),
         )
-        return ("Circles", fields, fields)
+        return ("Circles", fields, fields, positions)
 
     if head == "arc":
         fields = (
@@ -123,7 +241,7 @@ def _schematic_item(node):
             sexpr.values(node, "angle"),
             sexpr.width(node),
         )
-        return ("Arcs", fields, fields)
+        return ("Arcs", fields, fields, positions)
 
     if head == "rectangle":
         fields = (
@@ -131,14 +249,14 @@ def _schematic_item(node):
             sexpr.values(node, "end", 2),
             sexpr.width(node),
         )
-        return ("Rectangles", fields, fields)
+        return ("Rectangles", fields, fields, positions)
 
     if head == "polyline":
         pts = sexpr.child(node, "pts")
         points = [part for part in pts[1:] if isinstance(part, list)] if pts is not None else []
         points_str = ", ".join(sexpr.point_values(part) for part in points)
         fields = (points_str, sexpr.width(node))
-        return ("Polylines", fields, fields)
+        return ("Polylines", fields, fields, positions)
 
     if head == "curve":
         fields = (
@@ -148,14 +266,14 @@ def _schematic_item(node):
             sexpr.values(node, "end", 2),
             sexpr.width(node),
         )
-        return ("Curves", fields, fields)
+        return ("Curves", fields, fields, positions)
 
     if head == "sheet":
         name = _sheet_property(node, "Sheetname") or _sheet_property(node, "Sheetfile")
         if name.endswith(".kicad_sch"):
             name = name[: -len(".kicad_sch")]
         fields = (name, sexpr.values(node, "at", 2), sexpr.values(node, "size", 2))
-        return ("Sheets", fields, fields)
+        return ("Sheets", fields, fields, positions)
 
     return None
 
@@ -171,9 +289,10 @@ def _schematic_root(sch_path):
 def parse_schematic_items(sch_path):
     """Return schematic items for a .kicad_sch file.
 
-    items is a list of (tab, layers, fields, key) tuples in the same shape
-    parse_board_items() returns (the layer list is empty for schematics),
+    items is a list of (tab, layers, fields, key, positions) tuples in the same
+    shape parse_board_items() returns (the layer list is empty for schematics),
     for every placed primitive that can appear in a schematic diff table.
+    ``positions`` is a list of (x, y) tuples used by the diff bbox.
     Only direct children of the sheet are collected, so the lib_symbols
     definitions and the sheet_instances metadata are skipped.
     """
@@ -185,7 +304,8 @@ def parse_schematic_items(sch_path):
         if isinstance(node, list) and node and node[0] in SCHEMATIC_ITEM_HEADS:
             found = _schematic_item(node)
             if found is not None:
-                items.append((found[0], [], found[1], found[2]))
+                tab, fields, key, positions = found
+                items.append((tab, [], fields, key, positions))
 
     return items
 
@@ -280,6 +400,11 @@ def process_schematic_diff(items1, items2):
 
     items1/items2 come from parse_schematic_items() for the two revisions of
     the sheet that drew the page.
+
+    Returns (html, bbox). ``html`` is the tabbed tables markup. ``bbox`` is the
+    union of positions of every changed/added/removed primitive, as
+    ``{x, y, width, height}`` in millimetres, or ``None`` when the sheet has
+    no positional diff.
     """
 
     return render_diff_tabs(SCHEMATIC_DIFF_TABS, items1, items2, lambda item: True)

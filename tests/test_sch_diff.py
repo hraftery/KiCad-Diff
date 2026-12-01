@@ -151,7 +151,7 @@ def data_rows(section_html):
 def diff_for(path1, path2):
     items1 = schematic_diff.parse_schematic_items(path1)
     items2 = schematic_diff.parse_schematic_items(path2)
-    return schematic_diff.process_schematic_diff(items1, items2)
+    return schematic_diff.process_schematic_diff(items1, items2)[0]
 
 
 def write_sheets(tmp_path):
@@ -257,7 +257,7 @@ def test_sheets_tab_shows_moved_sheet_reference(tmp_path):
 def test_identical_sheets_diff_is_empty(tmp_path):
     v1, _ = write_sheets(tmp_path)
     items = schematic_diff.parse_schematic_items(v1)
-    html = schematic_diff.process_schematic_diff(items, items)
+    html, bbox = schematic_diff.process_schematic_diff(items, items)
 
     tabs = tab_sections(html)
     assert tabs, "no tabs rendered"
@@ -265,6 +265,9 @@ def test_identical_sheets_diff_is_empty(tmp_path):
         assert not data_rows(section), (label, section)
         # An empty tab is marked so it does not look like a mistake.
         assert label.endswith(" (=)"), label
+
+    # No differences means no bounding box to zoom to.
+    assert bbox is None
 
 
 def test_schematic_diff_warning_names_the_page_and_escapes_it():
@@ -315,7 +318,7 @@ def test_field_count_matches_header_count(tmp_path):
     items = schematic_diff.parse_schematic_items(v1)
     headers_by_tab = dict(schematic_diff.SCHEMATIC_DIFF_TABS)
 
-    for tab, _layers, fields, _key in items:
+    for tab, _layers, fields, _key, _positions in items:
         assert len(fields) == len(headers_by_tab[tab]), (tab, fields, headers_by_tab[tab])
 
 
@@ -375,3 +378,99 @@ def test_schematic_file_for_page_returns_none_when_the_file_is_missing(tmp_path)
     # The top sheet is still resolved on its own.
     assert schematic_diff.schematic_file_for_page(rev, "top.kicad_sch", "top") == \
         os.path.join(rev, "top.kicad_sch")
+
+
+def test_bbox_is_none_when_sheets_match(tmp_path):
+    """Identical schematic files produce no bbox for the diff to aim at."""
+
+    v1, _ = write_sheets(tmp_path)
+    items = schematic_diff.parse_schematic_items(v1)
+    _html, bbox = schematic_diff.process_schematic_diff(items, items)
+
+    assert bbox is None
+
+
+def test_bbox_covers_moved_primitives(tmp_path):
+    """The bbox of a moved wire/label/text covers the new positions."""
+
+    v1, v2 = write_sheets(tmp_path)
+    items1 = schematic_diff.parse_schematic_items(v1)
+    items2 = schematic_diff.parse_schematic_items(v2)
+    _html, bbox = schematic_diff.process_schematic_diff(items1, items2)
+
+    # The bbox must at least span the bounding box of every individual
+    # primitive that contributes. The fixture's diff includes:
+    #   - moved wire end at (125, 50), removed wire (150..160, 50)
+    #   - moved label (150, 46), moved text (100, 30)
+    #   - added symbol D1 at (200, 20), polyline last point at (110, 130)
+    # The bbox is the union of all of these, so it must include both the
+    # lowest and highest coordinates present in either revision.
+    assert bbox is not None
+    assert bbox["x"] == 100, bbox           # text (100, 30) is the leftmost x
+    assert bbox["y"] == 20, bbox            # D1 at (200, 20) is the topmost y
+    assert bbox["x"] + bbox["width"] >= 200, bbox   # D1 is the rightmost x
+    assert bbox["y"] + bbox["height"] >= 130, bbox  # polyline last point is the bottommost y
+
+
+def test_bbox_includes_polyline_points(tmp_path):
+    """A polyline's every point feeds the bbox, not just the first/last."""
+
+    v1 = tmp_path / "v1.kicad_sch"
+    v2 = tmp_path / "v2.kicad_sch"
+    v1.write_text(
+        MINIMAL_SHEET.replace(
+            "(lib_symbols)",
+            '(lib_symbols)'
+            '(polyline (pts (xy 10 10) (xy 10 90)) (stroke (width 0.1) (type solid)))',
+        )
+    )
+    v2.write_text(
+        MINIMAL_SHEET.replace(
+            "(lib_symbols)",
+            '(lib_symbols)'
+            '(polyline (pts (xy 10 10) (xy 90 10)) (stroke (width 0.1) (type solid)))',
+        )
+    )
+
+    _html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+
+    # The polyline was a tall vertical line in v1 (y goes 10..90), a horizontal
+    # line in v2 (x goes 10..90). The bbox covers the union, so both axes
+    # span 10..90.
+    assert bbox is not None
+    assert bbox["x"] == 10, bbox
+    assert bbox["y"] == 10, bbox
+    assert bbox["width"] == 80, bbox
+    assert bbox["height"] == 80, bbox
+
+
+def test_bbox_includes_sheet_block(tmp_path):
+    """A moved sheet's bbox spans the new (at, size) block, not just the anchor."""
+
+    v1 = tmp_path / "v1.kicad_sch"
+    v2 = tmp_path / "v2.kicad_sch"
+    sheet = (
+        '(sheet (at 200 100) (size 20 20) (uuid "u-u-u-u-u-u-u-u-u-u-u-u-u-u-u-u")'
+        '(property "Sheetname" "sub" (at 200 99.3 0) (effects (font (size 1.27 1.27))))'
+        '(property "Sheetfile" "sub.kicad_sch" (at 200 120.7 0) (effects (font (size 1.27 1.27)))))'
+    )
+    v1.write_text(MINIMAL_SHEET.replace("(lib_symbols)", "(lib_symbols)" + sheet))
+    v2.write_text(
+        MINIMAL_SHEET.replace("(lib_symbols)", "(lib_symbols)" + sheet.replace("(at 200 100)", "(at 220 100)"))
+    )
+
+    _html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+
+    assert bbox is not None
+    # The moved sheet covers (220..240, 100..120) in v2 and (200..220, 100..120)
+    # in v1; the bbox must cover the union of both, not just the v1 anchor.
+    assert bbox["x"] == 200, bbox
+    assert bbox["y"] == 100, bbox
+    assert bbox["width"] == 40, bbox
+    assert bbox["height"] == 20, bbox

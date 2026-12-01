@@ -39,7 +39,7 @@ def data_rows(section_html):
 def diff_for(layer, rev1="stats/v1", rev2="stats/v2"):
     items1, _ = board_diff.parse_board_items(board(rev1 + "/board.kicad_pcb"))
     items2, _ = board_diff.parse_board_items(board(rev2 + "/board.kicad_pcb"))
-    return board_diff.process_diff(items1, items2, layer)
+    return board_diff.process_diff(items1, items2, layer)[0]
 
 
 def test_parse_board_items_returns_layer_map():
@@ -128,5 +128,51 @@ def test_field_count_matches_header_count():
     items, _ = board_diff.parse_board_items(board("system/v1/board.kicad_pcb"))
     headers_by_tab = dict(board_diff.DIFF_TABS)
 
-    for tab, _layers, fields, _key in items:
+    for tab, _layers, fields, _key, _positions in items:
         assert len(fields) == len(headers_by_tab[tab]), (tab, fields, headers_by_tab[tab])
+
+
+def diff_bbox_for(layer, rev1, rev2):
+    """(html, bbox) for a board diff, hiding the [0] index in tests."""
+
+    items1, _ = board_diff.parse_board_items(board(rev1 + "/board.kicad_pcb"))
+    items2, _ = board_diff.parse_board_items(board(rev2 + "/board.kicad_pcb"))
+    return board_diff.process_diff(items1, items2, layer)
+
+
+def test_diff_bbox_is_none_when_revisions_are_identical():
+    """No diff means no bounding box to zoom to."""
+
+    _html, bbox = diff_bbox_for("F.Cu", "system/v1", "system/v1")
+    assert bbox is None
+
+
+def test_diff_bbox_encompasses_changed_positions():
+    """A moved gr_line produces a bbox that covers both ends in mm."""
+
+    # The fixture changes the gr_line end from 40 10 to 45 10. Both endpoints
+    # sit on y=10, so the bbox y range collapses to a line; x covers 10..45.
+    _html, bbox = diff_bbox_for("F.Cu", "system/v1", "system/v2")
+    assert bbox is not None
+    assert bbox["x"] == 10
+    assert bbox["y"] == 10
+    assert bbox["width"] == 35
+    assert bbox["height"] == 0
+
+
+def test_diff_bbox_excludes_other_layers():
+    """The gr_circle added on F.SilkS must not appear in the F.Cu bbox."""
+
+    fcu_html, fcu_bbox = diff_bbox_for("F.Cu", "system/v1", "system/v2")
+    silks_html, silks_bbox = diff_bbox_for("F.SilkS", "system/v1", "system/v2")
+
+    # F.Cu only changed the line; the new circle (25..28 x, 20 y) is on a
+    # different layer and must not widen the F.Cu bbox.
+    assert fcu_bbox["width"] == 35, (fcu_html[:200], fcu_bbox)
+    assert fcu_bbox["x"] == 10
+
+    # F.SilkS only has the new circle.
+    assert silks_bbox is not None
+    assert silks_bbox["x"] == 25
+    assert silks_bbox["y"] == 20
+    assert silks_bbox["width"] == 3

@@ -40,7 +40,14 @@ def zoom_page():
     library = helpers.load_svg_pan_zoom()
 
     with playwright_api.sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        try:
+            browser = playwright.chromium.launch()
+        except Exception:
+            # Restricted sandboxes (e.g. agent runtimes on macOS) deny the Mach
+            # ports Chromium needs; a single-process launch works there.
+            browser = playwright.chromium.launch(
+                args=["--no-sandbox", "--single-process"]
+            )
         page = browser.new_page()
 
         def route_handler(route):
