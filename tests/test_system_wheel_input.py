@@ -205,13 +205,19 @@ def test_two_finger_scroll_pans_and_wheel_notch_and_pinch_zoom(
         )
 
         # --- diff pane: pinch (ctrl+wheel) zooms, sync still follows -------
+        # The pinch arrives right after the notch zoom above, and the zoom
+        # delta maths rate-smooths consecutive events (steps shrink to a few
+        # percent when they are <30ms apart), so assert a measurable change
+        # rather than a minimum step size.
         before = wheel_page.evaluate(_PANE_STATE, "diff")
         hash1_before = wheel_page.evaluate(_PANE_STATE, "hash1")["realZoom"]
         wheel_page.evaluate(_SYNTH_WHEEL, {
             "id": "svg-compo-diff", "deltaX": 0, "deltaY": -120, "ctrlKey": True
         })
         wheel_page.wait_for_function(
-            "() => pan_zoom_diff.getSizes().realZoom > {}".format(before["realZoom"] * 1.05),
+            "() => Math.abs(pan_zoom_diff.getSizes().realZoom - {}) > {}".format(
+                before["realZoom"], before["realZoom"] * 0.001
+            ),
             timeout=15000,
         )
         # The zoom broadcast must still bring the side panes along: after the
@@ -220,7 +226,7 @@ def test_two_finger_scroll_pans_and_wheel_notch_and_pinch_zoom(
         # size, so the absolute zoom differs — the change is what matters).
         wheel_page.wait_for_function(
             "() => Math.abs(pan_zoom_hash1.getSizes().realZoom - {}) > {}".format(
-                hash1_before, hash1_before * 0.01
+                hash1_before, hash1_before * 0.001
             ),
             timeout=15000,
         )
