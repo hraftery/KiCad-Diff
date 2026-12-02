@@ -12,6 +12,11 @@ var pane_views = [];
 
 var FIT_MARGIN = 0.98;
 
+// Shared by the three svg-pan-zoom configs and the pinch-zoom branch of
+// install_wheel_input() below, so pinch zoom and the +/- buttons step by
+// the same factor.
+var ZOOM_SCALE_SENSITIVITY = 0.1;
+
 function valid_rect(rect)
 {
     return rect
@@ -495,6 +500,93 @@ function broadcast_pane_view(source_index)
     });
 }
 
+// --- Wheel input: trackpad scroll pans, mouse wheel and pinch zoom ---------
+//
+// Browsers do not say which device produced a wheel event, so the three
+// gestures are told apart heuristically:
+//
+// - Trackpad pinch: wheel events with ctrlKey set (macOS and Windows).
+// - Mouse wheel notch: an integer pixel delta of a full notch (>= 100 px in
+//   Chrome on Windows and macOS); deltas reported in lines or pages
+//   (deltaMode 1/2, Firefox) always come from a wheel.
+// - Trackpad two-finger scroll: small, often fractional pixel deltas.
+//
+// A plain wheel event therefore pans when it looks like two-finger scroll
+// (content follows the fingers 1:1) and zooms at the cursor when it looks
+// like a notch or a pinch. The heuristic can misread an edge case (a violent
+// two-finger flick emitting one >= 100 px integer delta zooms once, and a
+// smooth-scrolling mouse reporting fractional deltas pans); both readings
+// stay usable, and ctrl+wheel always zooms.
+//
+// The zoom branch mirrors svg-pan-zoom 3.6.1's handleMouseWheel delta maths
+// (the deltaMode=0 wheelDelta adjustment and the log/divider smoothing), so
+// wheel and pinch zoom feel like the zoom they replace.
+
+var WHEEL_NOTCH_MIN_PIXELS = 100;
+
+function wheel_event_is_notch(evt)
+{
+    // Lines (1) and pages (2) only come from a mouse wheel.
+    if (evt.deltaMode !== 0) {
+        return true;
+    }
+
+    // A notch is an integer delta of at least WHEEL_NOTCH_MIN_PIXELS; a
+    // two-finger scroll is small and usually fractional.
+    return Number.isInteger(evt.deltaY)
+        && Math.abs(evt.deltaY) >= WHEEL_NOTCH_MIN_PIXELS;
+}
+
+function install_wheel_input(svg, pan_zoom_object)
+{
+    var last_zoom_time = Date.now();
+
+    svg.addEventListener("wheel", function(evt) {
+        evt.preventDefault();
+
+        if (evt.ctrlKey || wheel_event_is_notch(evt)) {
+            // Trackpad pinch or mouse wheel notch: zoom at the cursor point.
+            var time_delta = Date.now() - last_zoom_time;
+            last_zoom_time = Date.now();
+
+            var delta = evt.deltaY || 1;
+            var divider = 3 + Math.max(0, 30 - time_delta);
+
+            if ("deltaMode" in evt && evt.deltaMode === 0 && evt.wheelDelta) {
+                delta = evt.deltaY === 0 ? 0 : Math.abs(evt.wheelDelta) / evt.deltaY;
+            }
+
+            delta = (-0.3 < delta && delta < 0.3)
+                ? delta
+                : ((delta > 0 ? 1 : -1) * Math.log(Math.abs(delta) + 10)) / divider;
+
+            var screen_ctm = svg.getScreenCTM();
+
+            if (!screen_ctm) {
+                return;
+            }
+
+            var point = svg.createSVGPoint();
+            point.x = evt.clientX;
+            point.y = evt.clientY;
+            point = point.matrixTransform(screen_ctm.inverse());
+
+            pan_zoom_object.zoomAtPointBy(
+                Math.pow(1 + ZOOM_SCALE_SENSITIVITY, -1 * delta), point
+            );
+            return;
+        }
+
+        // Two-finger scroll: pan by the pixel deltas, so the content follows
+        // the fingers 1:1. This branch only sees deltaMode 0: line/page
+        // deltas are treated as mouse wheel notches above.
+        pan_zoom_object.panBy({
+            x: -evt.deltaX,
+            y: -evt.deltaY
+        });
+    }, {passive: false});
+}
+
 window.onkeydown = function(e)
 {
     keysDown[e.key] = true;
@@ -568,12 +660,15 @@ window.onload = function()
         '#svg-compo-diff', {
             zoomEnabled: true,
             controlIconsEnabled: false,
-            //center: true,
+            // svg-pan-zoom's wheel handler zooms on every wheel event, which
+            // breaks trackpad two-finger scroll; install_wheel_input()
+            // replaces it.
+            mouseWheelZoomEnabled: false,
             // Allow fitting the whole (cropped) content, which can be smaller
             // than the viewport.
             minZoom: 0.1,
             maxZoom: 20,
-            zoomScaleSensitivity: 0.1,
+            zoomScaleSensitivity: ZOOM_SCALE_SENSITIVITY,
             fit: false,
             viewportSelector: '.svg-pan-zoom_diff-viewport',
             eventsListenerElement: document.querySelector('#svg-compo-diff .svg-pan-zoom_diff-viewport')
@@ -629,6 +724,10 @@ window.onload = function()
     pan_zoom_diff.setOnZoom(function(level) { broadcast_pane_view(0); });
     pan_zoom_diff.setOnPan(function(point) { broadcast_pane_view(0); });
 
+    // Plain wheel pans, trackpad pinch (ctrl+wheel) zooms; the listener sits
+    // on the SVG itself so it sees events on the overlaid images too.
+    install_wheel_input(document.getElementById('svg-compo-diff'), pan_zoom_diff);
+
 
     //==========================================================
 
@@ -641,13 +740,21 @@ window.onload = function()
             minZoom: 0.1,
             maxZoom: 20,
             controlIconsEnabled: false,
-            zoomScaleSensitivity: 0.1,
+            zoomScaleSensitivity: ZOOM_SCALE_SENSITIVITY,
+            // svg-pan-zoom's wheel handler zooms on every wheel event, which
+            // breaks trackpad two-finger scroll; install_wheel_input()
+            // replaces it.
+            mouseWheelZoomEnabled: false,
             fit: false
         }
     );
 
     pan_zoom_hash1.setOnZoom(function(level) { broadcast_pane_view(1); });
     pan_zoom_hash1.setOnPan(function(point) { broadcast_pane_view(1); });
+
+    // Listener on the outer SVG; wheel events on the inner panes' images
+    // bubble up to it.
+    install_wheel_input(document.getElementById('svg-img1-id'), pan_zoom_hash1);
 
 
     //==========================================================
@@ -659,13 +766,19 @@ window.onload = function()
             minZoom: 0.1,
             maxZoom: 20,
             controlIconsEnabled: false,
-            zoomScaleSensitivity: 0.1,
+            zoomScaleSensitivity: ZOOM_SCALE_SENSITIVITY,
+            // svg-pan-zoom's wheel handler zooms on every wheel event, which
+            // breaks trackpad two-finger scroll; install_wheel_input()
+            // replaces it.
+            mouseWheelZoomEnabled: false,
             fit: false
         }
     );
 
     pan_zoom_hash2.setOnZoom(function(level) { broadcast_pane_view(2); });
     pan_zoom_hash2.setOnPan(function(point) { broadcast_pane_view(2); });
+
+    install_wheel_input(document.getElementById('svg-img2-id'), pan_zoom_hash2);
 
 
     //===========================
