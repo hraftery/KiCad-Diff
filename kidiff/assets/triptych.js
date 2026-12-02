@@ -646,27 +646,6 @@ window.onload = function()
         }
     );
 
-    document.getElementById('hash1-zoom-in').addEventListener(
-        'click', function(ev) {
-            ev.preventDefault();
-            pan_zoom_hash1.zoomIn();
-        }
-    );
-
-    document.getElementById('hash1-zoom-out').addEventListener(
-        'click', function(ev) {
-            ev.preventDefault();
-            pan_zoom_hash1.zoomOut();
-        }
-    );
-
-    document.getElementById('hash1-reset').addEventListener(
-        'click', function(ev) {
-            ev.preventDefault();
-            pan_zoom_hash1.resetZoom();
-        }
-    );
-
     pan_zoom_hash1.setOnZoom(function(level) { broadcast_pane_view(1); });
     pan_zoom_hash1.setOnPan(function(point) { broadcast_pane_view(1); });
 
@@ -682,27 +661,6 @@ window.onload = function()
             controlIconsEnabled: false,
             zoomScaleSensitivity: 0.1,
             fit: false
-        }
-    );
-
-    document.getElementById('hash2-zoom-in').addEventListener(
-        'click', function(ev) {
-            ev.preventDefault();
-            pan_zoom_hash2.zoomIn();
-        }
-    );
-
-    document.getElementById('hash2-zoom-out').addEventListener(
-        'click', function(ev) {
-            ev.preventDefault();
-            pan_zoom_hash2.zoomOut();
-        }
-    );
-
-    document.getElementById('hash2-reset').addEventListener(
-        'click', function(ev) {
-            ev.preventDefault();
-            pan_zoom_hash2.resetZoom();
         }
     );
 
