@@ -118,6 +118,18 @@ def values(node, head, limit=None):
     return " ".join(parts)
 
 
+def is_hidden(node):
+    """True when the node's effects mark it hidden (its "Show" flag is off).
+
+    Applies to schematic symbol properties and text items, and to board
+    fp_text/property/gr_text nodes, which carry (effects ... (hide yes))
+    when the user has unticked "Show"/"Visible".
+    """
+
+    hide = find(node, "hide")
+    return hide is not None and atom(hide, 0) == "yes"
+
+
 def width(node):
     width_node = find(node, "width")
     return atom(width_node, 0) if width_node is not None else ""

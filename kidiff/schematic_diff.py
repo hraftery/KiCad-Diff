@@ -7,13 +7,15 @@ triptych pages.
 import html
 import os
 
+from collections import Counter
+
 import sexpr
 
 from diff_tabs import render_diff_tabs
 
 
 SCHEMATIC_DIFF_TABS = [
-    ("Symbols", ("Library ID", "Position", "Unit")),
+    ("Symbols", ("Library ID", "Reference", "Value", "Footprint", "DNP", "Position", "Unit")),
     ("Text", ("Text", "Position")),
     ("Labels", ("Type", "Text", "Shape", "Position")),
     ("Wires", ("Start", "End")),
@@ -178,9 +180,28 @@ def _positions_of(node):
     return []
 
 
-def _sheet_property(node, name):
+def _node_property(node, name):
     prop = sexpr.named_child(node, "property", name)
     return sexpr.atom(prop, 1) if prop is not None else ""
+
+
+def _symbol_text_positions(node):
+    """Positions of the symbol properties that are drawn in the sheet.
+
+    KiCad writes schematic property coordinates in absolute sheet millimetres,
+    unlike footprint children on a board, so they can be used as-is. Only
+    shown Reference/Value fields are included: hidden text is not drawn, so
+    it must not widen the diff bbox.
+    """
+
+    positions = []
+
+    for name in ("Reference", "Value"):
+        prop = sexpr.named_child(node, "property", name)
+        if prop is not None and not sexpr.is_hidden(prop):
+            positions.extend(_points_from([sexpr.values(prop, "at", 2)]))
+
+    return positions
 
 
 def _schematic_item(node):
@@ -201,9 +222,37 @@ def _schematic_item(node):
         unit_node = sexpr.child(node, "unit")
         unit = sexpr.atom(unit_node, 0) if unit_node is not None else ""
         position = sexpr.values(node, "at", 2)
-        fields = (lib_id, position, unit)
 
-        return ("Symbols", fields, fields, positions)
+        # Reference, Value, Footprint and DNP are part of the symbol's identity
+        # here: changing any of them changes what the sheet draws (a renamed
+        # part, a different value, or a do-not-populate marker) or what the
+        # board gets (the footprint assignment), so it has to appear in the
+        # Symbols table and in the diff bbox even though the symbol itself has
+        # not moved.
+        reference = _node_property(node, "Reference")
+        value = _node_property(node, "Value")
+        footprint = _node_property(node, "Footprint")
+        dnp_node = sexpr.child(node, "dnp")
+        dnp = sexpr.atom(dnp_node, 0) if dnp_node is not None else ""
+
+        # Reference/Value text is only drawn when the property's "Show" flag
+        # is on; the Footprint assignment is never drawn and a DNP marker
+        # always is. The shown flags ride along in the key so
+        # _strip_invisible_change_positions() can tell whether a changed
+        # symbol's difference is visible on the sheet.
+        ref_prop = sexpr.named_child(node, "property", "Reference")
+        val_prop = sexpr.named_child(node, "property", "Value")
+        ref_shown = ref_prop is not None and not sexpr.is_hidden(ref_prop)
+        val_shown = val_prop is not None and not sexpr.is_hidden(val_prop)
+
+        fields = (lib_id, reference, value, footprint, dnp, position, unit)
+        # Older files without a (dnp ...) flag mean "populated", same as an
+        # explicit "no", so an upgrade must not make every symbol look changed.
+        key = (lib_id, reference, value, footprint, dnp or "no", position, unit,
+               ref_shown, val_shown)
+        positions = positions + _symbol_text_positions(node)
+
+        return ("Symbols", fields, key, positions)
 
     if head == "wire":
         start, end = _wire_endpoints(node)
@@ -219,6 +268,10 @@ def _schematic_item(node):
 
     if head == "text":
         fields = (sexpr.atom(node, 0), sexpr.values(node, "at", 2))
+        # Hidden text is a real diff (it belongs in the table) but draws
+        # nothing, so it must not feed the diff bbox.
+        if sexpr.is_hidden(node):
+            positions = []
         return ("Text", fields, fields, positions)
 
     if head in ("junction", "no_connect"):
@@ -269,7 +322,7 @@ def _schematic_item(node):
         return ("Curves", fields, fields, positions)
 
     if head == "sheet":
-        name = _sheet_property(node, "Sheetname") or _sheet_property(node, "Sheetfile")
+        name = _node_property(node, "Sheetname") or _node_property(node, "Sheetfile")
         if name.endswith(".kicad_sch"):
             name = name[: -len(".kicad_sch")]
         fields = (name, sexpr.values(node, "at", 2), sexpr.values(node, "size", 2))
@@ -325,8 +378,8 @@ def parse_schematic_sheets(sch_path):
             continue
 
         sheets.append((
-            _sheet_property(node, "Sheetname"),
-            _sheet_property(node, "Sheetfile"),
+            _node_property(node, "Sheetname"),
+            _node_property(node, "Sheetfile"),
         ))
 
     return sheets
@@ -407,7 +460,59 @@ def process_schematic_diff(items1, items2):
     no positional diff.
     """
 
+    items1 = _strip_invisible_change_positions(items1, items2)
+    items2 = _strip_invisible_change_positions(items2, items1)
+
     return render_diff_tabs(SCHEMATIC_DIFF_TABS, items1, items2, lambda item: True)
+
+
+def _symbol_visible_key(key):
+    """The part of a symbol's diff key that is actually drawn on the sheet.
+
+    key is (lib_id, reference, value, footprint, dnp, position, unit,
+    ref_shown, val_shown). The library, position, unit and DNP marker always
+    draw; Reference and Value text only when their "Show" flag is on; the
+    Footprint assignment never draws. Two symbols with the same visible key
+    look identical on the sheet, so whatever differs between them (a footprint
+    assignment, a hidden field's text, ...) cannot be zoomed to.
+    """
+
+    lib_id, reference, value, _footprint, dnp, position, unit, ref_shown, val_shown = key
+
+    return (
+        lib_id, position, unit, dnp,
+        reference if ref_shown else None,
+        value if val_shown else None,
+    )
+
+
+def _strip_invisible_change_positions(items, other_items):
+    """Drop bbox positions from symbols whose changes are all invisible.
+
+    An invisible change (a footprint assignment, or a field whose "Show" flag
+    is off) is a real diff and belongs in the Symbols table, but it draws
+    nothing, so zooming to it would show the user nothing. Pairing each symbol
+    with the other revision's symbol that has the same visible key tells us
+    its changes are all invisible; those symbols keep their table row but
+    contribute nothing to the diff bbox. If every change on the sheet is
+    invisible, the bbox is None and the "Zoom to differences" button disables
+    itself.
+    """
+
+    other_visible = Counter(
+        _symbol_visible_key(item[3]) for item in other_items if item[0] == "Symbols"
+    )
+
+    stripped = []
+    for item in items:
+        if item[0] == "Symbols":
+            visible_key = _symbol_visible_key(item[3])
+            if other_visible[visible_key] > 0:
+                other_visible[visible_key] -= 1
+                item = (item[0], item[1], item[2], item[3], [])
+        stripped.append(item)
+
+    return stripped
 
 
 def schematic_diff_warning(page_stem):

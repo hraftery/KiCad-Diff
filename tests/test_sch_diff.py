@@ -179,6 +179,141 @@ def make_revision(tmp_path):
     return str(rev)
 
 
+# Symbols that keep their library, position and unit but change a displayed
+# field. Changing those fields must still be a diff, even though nothing moved.
+PROPERTY_SHEET_V1 = """(kicad_sch
+(version 20231120)
+(lib_symbols)
+(symbol (lib_id "Device:R") (at 100 50 0) (unit 1) (dnp no) (uuid "r1")
+(property "Reference" "R1" (at 98 46 0) (effects (font (size 1.27 1.27))))
+(property "Value" "1M" (at 98 53 0) (effects (font (size 1.27 1.27)))))
+(symbol (lib_id "Device:C") (at 120 50 0) (unit 1) (dnp no) (uuid "c1")
+(property "Reference" "C1" (at 118 46 0) (effects (font (size 1.27 1.27))))
+(property "Value" "100nF" (at 118 53 0) (effects (font (size 1.27 1.27)))))
+(symbol (lib_id "Device:D") (at 140 50 0) (unit 1) (dnp no) (uuid "d1")
+(property "Reference" "D1" (at 138 46 0) (effects (font (size 1.27 1.27))))
+(property "Value" "LED" (at 138 53 0) (effects (font (size 1.27 1.27))))
+(property "Footprint" "" (at 145 55 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(embedded_fonts no)
+)
+"""
+
+PROPERTY_SHEET_V2 = (
+    PROPERTY_SHEET_V1
+    # R1 keeps its position but gets a different value.
+    .replace('(property "Value" "1M"', '(property "Value" "0R"')
+    # C1 keeps its position but becomes do-not-populate.
+    .replace('(at 120 50 0) (unit 1) (dnp no)', '(at 120 50 0) (unit 1) (dnp yes)')
+    # D1 keeps its position but gets a footprint assigned.
+    .replace('(property "Footprint" ""', '(property "Footprint" "LED_SMD:LED_0603"')
+)
+
+
+def test_symbols_tab_reports_value_and_dnp_changes(tmp_path):
+    """Changed Value, DNP or Footprint is a symbol diff even when nothing moved."""
+
+    v1 = tmp_path / "props_v1.kicad_sch"
+    v2 = tmp_path / "props_v2.kicad_sch"
+    v1.write_text(PROPERTY_SHEET_V1)
+    v2.write_text(PROPERTY_SHEET_V2)
+
+    html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+    rows = data_rows(tab_sections(html)["Symbols"])
+
+    assert any("<td>R1</td>" in row and "<td>1M</td>" in row for row in rows), rows
+    assert any("<td>R1</td>" in row and "<td>0R</td>" in row for row in rows), rows
+    assert any("<td>C1</td>" in row and "<td>no</td>" in row for row in rows), rows
+    assert any("<td>C1</td>" in row and "<td>yes</td>" in row for row in rows), rows
+    assert any("<td>D1</td>" in row and "<td></td>" in row for row in rows), rows
+    assert any("<td>D1</td>" in row and "LED_SMD:LED_0603" in row for row in rows), rows
+
+    # The bbox has to reach the fields that changed even though no symbol
+    # moved: Reference text at y=46, Value text at y=53.
+    assert bbox is not None
+    assert bbox["y"] <= 46, bbox
+    assert bbox["y"] + bbox["height"] >= 53, bbox
+    # D1's only change is its (hidden) footprint, so it stays in the table
+    # but contributes nothing to the bbox: C1's anchor at x=120 is the
+    # rightmost visible change, not D1 at x=140.
+    assert any("<td>D1</td>" in row for row in rows), rows
+    assert bbox["x"] + bbox["width"] == 120, bbox
+
+
+# A sheet pair where the only changes are in *hidden* fields: a hidden
+# Reference edit and a hidden text edit. They are real diffs and belong in
+# the tables, but they draw nothing, so they must not feed the diff bbox.
+HIDDEN_SHEET_V1 = """(kicad_sch
+(version 20231120)
+(lib_symbols)
+(symbol (lib_id "Device:R") (at 100 50 0) (unit 1) (dnp no) (uuid "r1")
+(property "Reference" "R1" (at 98 46 0) (effects (font (size 1.27 1.27))))
+(property "Value" "1M" (at 98 53 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(symbol (lib_id "Device:C") (at 120 50 0) (unit 1) (dnp no) (uuid "c1")
+(property "Reference" "C1" (at 118 46 0) (effects (font (size 1.27 1.27)) (hide yes)))
+(property "Value" "100nF" (at 118 53 0) (effects (font (size 1.27 1.27)))))
+(text "shown note" (at 200 100 0) (effects (font (size 1.27 1.27))))
+(text "hidden note" (at 250 150 0) (effects (font (size 1.27 1.27)) (hide yes)))
+(embedded_fonts no)
+)
+"""
+
+HIDDEN_SHEET_V2 = (
+    HIDDEN_SHEET_V1
+    # R1's hidden Value changes: invisible, so no bbox contribution.
+    .replace('(property "Value" "1M"', '(property "Value" "10k"')
+    # C1's hidden Reference is *unhidden*: the field appearing on the sheet is
+    # a visible change, so it must feed the bbox.
+    .replace(
+        '(property "Reference" "C1" (at 118 46 0) (effects (font (size 1.27 1.27)) (hide yes)))',
+        '(property "Reference" "C1" (at 118 46 0) (effects (font (size 1.27 1.27))))',
+    )
+    # The shown text moves: visible.
+    .replace('(text "shown note" (at 200 100 0)', '(text "shown note" (at 200 105 0)')
+    # The hidden text moves: invisible.
+    .replace('(text "hidden note" (at 250 150 0)', '(text "hidden note" (at 260 160 0)')
+)
+
+
+def test_hidden_fields_stay_in_the_table_but_out_of_the_bbox(tmp_path):
+    """Visibility decides what the bbox covers, not what the tables show."""
+
+    v1 = tmp_path / "hidden_v1.kicad_sch"
+    v2 = tmp_path / "hidden_v2.kicad_sch"
+    v1.write_text(HIDDEN_SHEET_V1)
+    v2.write_text(HIDDEN_SHEET_V2)
+
+    html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+    tabs = tab_sections(html)
+
+    symbol_rows = data_rows(tabs["Symbols"])
+    # The hidden Value edit is a real diff: both revisions appear in the table.
+    assert any("<td>R1</td>" in row and "<td>1M</td>" in row for row in symbol_rows), symbol_rows
+    assert any("<td>R1</td>" in row and "<td>10k</td>" in row for row in symbol_rows), symbol_rows
+
+    text_rows = data_rows(tabs["Text"])
+    # Both text edits appear in the table, hidden or not.
+    assert any("shown note" in row and "200 100" in row for row in text_rows), text_rows
+    assert any("hidden note" in row and "250 150" in row for row in text_rows), text_rows
+
+    # The bbox covers the visible changes only: C1's Reference appearing at
+    # (118, 46) and the shown text moving to (200, 105). R1's hidden Value at
+    # (98, 53) and the hidden text at (250+, 150+) must stay outside.
+    assert bbox is not None
+    assert bbox["x"] <= 118 and bbox["x"] + bbox["width"] >= 200, bbox
+    assert bbox["y"] <= 46 and bbox["y"] + bbox["height"] >= 105, bbox
+    assert not (bbox["x"] <= 98 and bbox["y"] + bbox["height"] >= 53
+                and bbox["x"] + bbox["width"] >= 260), bbox
+    # The hidden text is the rightmost change; if it leaked in, the bbox
+    # would reach x=260.
+    assert bbox["x"] + bbox["width"] < 260, bbox
+
+
 def test_symbols_tab_shows_moved_and_added_symbols(tmp_path):
     v1, v2 = write_sheets(tmp_path)
     tabs = tab_sections(diff_for(v1, v2))
@@ -402,12 +537,13 @@ def test_bbox_covers_moved_primitives(tmp_path):
     # primitive that contributes. The fixture's diff includes:
     #   - moved wire end at (125, 50), removed wire (150..160, 50)
     #   - moved label (150, 46), moved text (100, 30)
-    #   - added symbol D1 at (200, 20), polyline last point at (110, 130)
+    #   - added symbol D1 at (200, 20) with its Reference text at (198, 16)
+    #   - polyline last point at (110, 130)
     # The bbox is the union of all of these, so it must include both the
     # lowest and highest coordinates present in either revision.
     assert bbox is not None
     assert bbox["x"] == 100, bbox           # text (100, 30) is the leftmost x
-    assert bbox["y"] == 20, bbox            # D1 at (200, 20) is the topmost y
+    assert bbox["y"] == 16, bbox            # D1's Reference text is the topmost y
     assert bbox["x"] + bbox["width"] >= 200, bbox   # D1 is the rightmost x
     assert bbox["y"] + bbox["height"] >= 130, bbox  # polyline last point is the bottommost y
 

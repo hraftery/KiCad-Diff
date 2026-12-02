@@ -551,7 +551,7 @@ window.onload = function()
     var diff_zoom_button = document.getElementById('diff-zoom-differences');
     if (!diff_bbox) {
         diff_zoom_button.disabled = true;
-        diff_zoom_button.title = "No positional differences on this page";
+        diff_zoom_button.title = "No visible differences on this page";
     }
 
     document.getElementById('diff-zoom-differences').addEventListener(

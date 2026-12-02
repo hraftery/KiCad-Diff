@@ -233,14 +233,22 @@ def _board_item(node, placement=None):
         if name not in ("Reference", "Value"):
             return None
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
+        # Hidden footprint text is a real diff (it belongs in the table) but
+        # draws nothing, so it must not feed the diff bbox.
+        if sexpr.is_hidden(node):
+            positions = []
         return ("FP Text", layers, fields, fields, positions)
 
     if head == "fp_text":
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
+        if sexpr.is_hidden(node):
+            positions = []
         return ("FP Text", layers, fields, fields, positions)
 
     if head == "gr_text":
         fields = (sexpr.atom(node, 0), sexpr.values(node, "at", 2))
+        if sexpr.is_hidden(node):
+            positions = []
         return ("Text", layers, fields, fields, positions)
 
     if head == "via":

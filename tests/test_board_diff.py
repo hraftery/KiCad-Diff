@@ -178,6 +178,59 @@ def test_diff_bbox_excludes_other_layers():
     assert silks_bbox["width"] == 3
 
 
+HIDDEN_TEXT_BOARD = """(kicad_pcb (version 20221018) (generator pcbnew)
+  (layers
+    (0 "F.Cu" signal)
+    (5 "F.SilkS" user)
+    (31 "B.Cu" signal)
+  )
+  (gr_text "shown" (at {shown_pos}) (layer "F.SilkS"))
+  (gr_text "hidden" (at {hidden_pos}) (layer "F.SilkS")
+    (effects (font (size 1 1)) (hide yes))
+  )
+  (footprint "Test:Plain"
+    (layer "F.Cu")
+    (at 100 100 0)
+    (property "Reference" "R1"
+      (at 0 10 0)
+      (layer "F.SilkS")
+      (effects (font (size 1 1)) (hide yes))
+    )
+  )
+)
+"""
+
+
+def test_hidden_board_text_stays_in_the_table_but_out_of_the_bbox(tmp_path):
+    """A hidden gr_text/fp_text edit is a real diff but draws nothing."""
+
+    rev1 = tmp_path / "v1.kicad_pcb"
+    rev2 = tmp_path / "v2.kicad_pcb"
+    rev1.write_text(
+        HIDDEN_TEXT_BOARD.format(shown_pos="10 10 0", hidden_pos="50 50 0"),
+        encoding="utf-8",
+    )
+    rev2.write_text(
+        HIDDEN_TEXT_BOARD.format(shown_pos="10 15 0", hidden_pos="90 90 0"),
+        encoding="utf-8",
+    )
+
+    items1, _ = board_diff.parse_board_items(str(rev1))
+    items2, _ = board_diff.parse_board_items(str(rev2))
+    html, bbox = board_diff.process_diff(items1, items2, "F.SilkS")
+    tabs = tab_sections(html)
+
+    text_rows = data_rows(tabs["Text"])
+    # Both text edits appear in the table, hidden or not.
+    assert any("shown" in row and "10 10" in row for row in text_rows), text_rows
+    assert any("hidden" in row and "50 50" in row for row in text_rows), text_rows
+
+    # Only the shown text feeds the bbox: it must cover (10, 10..15) and
+    # nothing else. The hidden text would stretch it to x=90; the footprint's
+    # hidden Reference at board (110, 100) would stretch it further.
+    assert bbox == {"x": 10.0, "y": 10.0, "width": 0.0, "height": 5.0}, bbox
+
+
 ROTATED_FOOTPRINT = """(kicad_pcb (version 20221018) (generator pcbnew)
   (layers
     (0 "F.Cu" signal)
