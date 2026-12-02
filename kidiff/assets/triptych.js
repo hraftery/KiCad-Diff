@@ -5,6 +5,10 @@ var pan_zoom_diff;
 var pan_zoom_hash1;
 var pan_zoom_hash2;
 
+// Filled in on window.onload with {pan_zoom, image} per pane; see
+// broadcast_pane_view().
+var pane_views = [];
+
 
 var FIT_MARGIN = 0.98;
 
@@ -366,6 +370,131 @@ function _diff_bbox_in_image_coords(image)
     });
 }
 
+// --- Three-pane view sync -------------------------------------------------
+//
+// The diff pane and the two side-by-side panes are kept on the same view.
+// The shared state is the viewport centre in SVG millimetres plus the zoom
+// relative to the pane's content fit. With equal pane aspect ratios (diff
+// pane W x 600, side panes W/2 x 300) that pair transfers verbatim: the
+// letterbox mapping differs between panes only by one uniform factor, so the
+// same (centre, relative zoom) reproduces the exact framing everywhere.
+//
+// Raw zoom/pan values cannot be shared instead: svg-pan-zoom's zoom is
+// relative to each pane's initial zoom and its pan is in screen pixels, so
+// both depend on the pane's size.
+
+function get_pane_view_state(pan_zoom_object, image)
+{
+    // The pane's current view as {x, y, zoom_rel}: the viewport centre in
+    // viewBox millimetres and the zoom relative to the content fit.
+    var href = get_image_href(image);
+    var image_box = get_image_element_box(image);
+
+    if (!href || !valid_rect(image_box)) {
+        return Promise.resolve(null);
+    }
+
+    var url = new URL(href, window.location.href).href;
+
+    return get_svg_view_box(url).then(function(view_box) {
+        if (!view_box) {
+            return null;
+        }
+
+        var mapped = map_aspect_to_image_rect(view_box.width / view_box.height, image_box);
+        var sizes = pan_zoom_object.getSizes();
+        var pan = pan_zoom_object.getPan();
+        var zoom = sizes.realZoom;
+
+        // screen = pan + zoom * image_box_coord, so the viewport centre in
+        // image-box coordinates is:
+        var centre_box_x = (sizes.width / 2 - pan.x) / zoom;
+        var centre_box_y = (sizes.height / 2 - pan.y) / zoom;
+
+        return {
+            x: view_box.x + (centre_box_x - mapped.x) * view_box.width / mapped.width,
+            y: view_box.y + (centre_box_y - mapped.y) * view_box.height / mapped.height,
+            zoom_rel: zoom / Math.min(sizes.width / mapped.width, sizes.height / mapped.height)
+        };
+    });
+}
+
+function apply_pane_view_state(pan_zoom_object, image, state)
+{
+    // Show state ({x, y, zoom_rel} from get_pane_view_state) in this pane.
+    var href = get_image_href(image);
+    var image_box = get_image_element_box(image);
+
+    if (!href || !valid_rect(image_box)) {
+        return Promise.resolve(null);
+    }
+
+    var url = new URL(href, window.location.href).href;
+
+    return get_svg_view_box(url).then(function(view_box) {
+        if (!view_box) {
+            return;
+        }
+
+        var mapped = map_aspect_to_image_rect(view_box.width / view_box.height, image_box);
+        var sizes = pan_zoom_object.getSizes();
+
+        var fit_zoom = Math.min(sizes.width / mapped.width, sizes.height / mapped.height);
+        var target_zoom = state.zoom_rel * fit_zoom;
+
+        // zoom() is relative to the initial zoom; convert the absolute target.
+        var original_zoom = sizes.realZoom / pan_zoom_object.getZoom();
+        pan_zoom_object.zoom(target_zoom / original_zoom);
+
+        // zoom() may clamp; use the resulting scale so the centre is exact.
+        var actual_zoom = pan_zoom_object.getSizes().realZoom;
+
+        var centre_box_x = mapped.x + (state.x - view_box.x) * mapped.width / view_box.width;
+        var centre_box_y = mapped.y + (state.y - view_box.y) * mapped.height / view_box.height;
+
+        pan_zoom_object.pan({
+            x: sizes.width / 2 - centre_box_x * actual_zoom,
+            y: sizes.height / 2 - centre_box_y * actual_zoom
+        });
+    });
+}
+
+// Guard against echo: applying a state to the other panes fires their
+// onZoom/onPan handlers, which would otherwise broadcast right back.
+var pane_sync_in_progress = false;
+
+function broadcast_pane_view(source_index)
+{
+    // pane_views is only assigned once every pane exists; a zoom/pan event
+    // during pane construction (e.g. the side panes' center:true) has nothing
+    // to sync with yet.
+    if (pane_sync_in_progress || pane_views.length === 0) {
+        return;
+    }
+
+    var source = pane_views[source_index];
+
+    get_pane_view_state(source.pan_zoom, source.image).then(function(state) {
+        if (!state) {
+            return;
+        }
+
+        pane_sync_in_progress = true;
+
+        var applied = [];
+
+        for (var i = 0; i < pane_views.length; i++) {
+            if (i !== source_index) {
+                applied.push(apply_pane_view_state(pane_views[i].pan_zoom, pane_views[i].image, state));
+            }
+        }
+
+        Promise.all(applied).then(function() {
+            pane_sync_in_progress = false;
+        });
+    });
+}
+
 window.onkeydown = function(e)
 {
     keysDown[e.key] = true;
@@ -497,6 +626,9 @@ window.onload = function()
         }
     );
 
+    pan_zoom_diff.setOnZoom(function(level) { broadcast_pane_view(0); });
+    pan_zoom_diff.setOnPan(function(point) { broadcast_pane_view(0); });
+
 
     //==========================================================
 
@@ -504,7 +636,9 @@ window.onload = function()
         '#hash1_image', {
             zoomEnabled: true,
             center: true,
-            minZoom: 1.0,
+            // Same limits as the diff pane so a synced view is never clamped
+            // on one side only.
+            minZoom: 0.1,
             maxZoom: 20,
             controlIconsEnabled: false,
             zoomScaleSensitivity: 0.1,
@@ -533,16 +667,8 @@ window.onload = function()
         }
     );
 
-    pan_zoom_hash1.setOnZoom(function(level)
-    {
-        pan_zoom_hash2.zoom(level);
-        pan_zoom_hash2.pan(pan_zoom_hash1.getPan());
-    });
-
-    pan_zoom_hash1.setOnPan(function(point)
-    {
-        pan_zoom_hash2.pan(point);
-    });
+    pan_zoom_hash1.setOnZoom(function(level) { broadcast_pane_view(1); });
+    pan_zoom_hash1.setOnPan(function(point) { broadcast_pane_view(1); });
 
 
     //==========================================================
@@ -551,7 +677,7 @@ window.onload = function()
         '#hash2_image', {
             zoomEnabled: true,
             center: true,
-            minZoom: 1.0,
+            minZoom: 0.1,
             maxZoom: 20,
             controlIconsEnabled: false,
             zoomScaleSensitivity: 0.1,
@@ -580,35 +706,34 @@ window.onload = function()
         }
     );
 
-    pan_zoom_hash2.setOnZoom(function(level)
-    {
-        pan_zoom_hash1.zoom(level);
-        pan_zoom_hash1.pan(pan_zoom_hash2.getPan());
-    });
-
-    pan_zoom_hash2.setOnPan(function(point)
-    {
-        pan_zoom_hash1.pan(point);
-    });
+    pan_zoom_hash2.setOnZoom(function(level) { broadcast_pane_view(2); });
+    pan_zoom_hash2.setOnPan(function(point) { broadcast_pane_view(2); });
 
 
     //===========================
+
+    // The three panes showing the same layer. Order matches the indices the
+    // broadcast_pane_view() handlers above were registered with. The diff
+    // pane's two overlaid images share a viewBox (align_directories), so
+    // either one represents its content mapping.
+    pane_views = [
+        {pan_zoom: pan_zoom_diff, image: document.querySelector('#svg-compo-diff image')},
+        {pan_zoom: pan_zoom_hash1, image: document.querySelector('#hash1_image image')},
+        {pan_zoom: pan_zoom_hash2, image: document.querySelector('#hash2_image image')},
+    ];
 
     document.getElementById('svg-compo-diff').style.visibility = "visible";
     document.getElementById('hash1_image').style.visibility = "visible";
     document.getElementById('hash2_image').style.visibility = "visible";
 
-    // Default the diff view to fit its content (the SVGs are cropped to
-    // content at plot time). The diff pane has no viewBox of its own, so
-    // fit() cannot help; measure the layer images instead.
+    // Default every pane to fit its content (the SVGs are cropped to content
+    // at plot time). The diff pane has no viewBox of its own, so fit() cannot
+    // help; measure the layer images instead. The fit's zoom/pan broadcasts
+    // the same view to the side panes through the sync handlers above.
     fit_to_content(pan_zoom_diff, document.querySelectorAll('#svg-compo-diff image'))
         .catch(function(error) {
             console.error("[kidiff fit] default fit failed", error);
         });
-
-    // The side-by-side panes have no viewBox of their own either, so there is
-    // nothing to fit; they stay at their initial (fitted) zoom until the user
-    // pans or zooms them.
 
 };
 
