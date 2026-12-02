@@ -366,73 +366,6 @@ function _diff_bbox_in_image_coords(image)
     });
 }
 
-function setCookie(cname, cvalue, exdays)
-{
-    const d = new Date();
-    d.setTime(d.getTime() + (exdays * 24 * 60 * 60 * 1000));
-    var expires = "expires=" + d.toUTCString();
-    document.cookie = cname + "=" + cvalue + ";" + expires + ";path=/";
-}
-
-function getCookie(cname)
-{
-    name = cname + "=";
-    decodedCookie = decodeURIComponent(document.cookie);
-    ca = decodedCookie.split(';');
-    for (i = 0; i < ca.length; i++)
-    {
-        c = ca[i];
-        while (c.charAt(0) == ' ') {
-            {
-                c = c.substring(1);
-            }
-        }
-        if (c.indexOf(name) == 0) {
-            {
-                return c.substring(name.length, c.length);
-            }
-        }
-    }
-    return "";
-}
-
-function save_svg_pan_zoom_settings(pan_zoom_oject, cname_base)
-{
-    panx   = pan_zoom_oject.getPan().x;
-    pany   = pan_zoom_oject.getPan().y;
-    width  = pan_zoom_oject.getSizes().width;
-    height = pan_zoom_oject.getSizes().height;
-    zoom   = pan_zoom_oject.getSizes().realZoom;
-
-    setCookie(cname_base + "_panx",   panx,   1);
-    setCookie(cname_base + "_pany",   pany,   1);
-    setCookie(cname_base + "_width",  width,  1);
-    setCookie(cname_base + "_height", height, 1);
-    setCookie(cname_base + "_zoom",   zoom,   1);
-
-    return {panx, pany, width, height, zoom}
-}
-
-function retrieve_svg_pan_zoom_settings(pan_zoom_oject, cname_base)
-{
-    panx   = getCookie(cname_base + "_panx");
-    pany   = getCookie(cname_base + "_pany");
-    width  = getCookie(cname_base + "_width");
-    height = getCookie(cname_base + "_height");
-    zoom   = getCookie(cname_base + "_zoom");
-
-    // No saved view: leave the current state alone and report that nothing was
-    // restored, so the caller can fit to content instead.
-    if (!panx || !pany || !zoom) {
-        return false;
-    }
-
-    pan_zoom_oject.zoom(parseFloat(zoom));
-    pan_zoom_oject.pan({x: parseFloat(panx), y: parseFloat(pany)});
-
-    return true;
-}
-
 window.onkeydown = function(e)
 {
     keysDown[e.key] = true;
@@ -564,17 +497,6 @@ window.onload = function()
         }
     );
 
-    var diff_saved = retrieve_svg_pan_zoom_settings(pan_zoom_diff, "pan_zoom_diff");
-
-    pan_zoom_diff.setOnZoom(function(level)
-    {
-        save_svg_pan_zoom_settings(pan_zoom_diff, "pan_zoom_diff");
-    });
-
-    pan_zoom_diff.setOnPan(function(point){
-        save_svg_pan_zoom_settings(pan_zoom_diff, "pan_zoom_diff");
-    });
-
 
     //==========================================================
 
@@ -611,19 +533,15 @@ window.onload = function()
         }
     );
 
-    retrieve_svg_pan_zoom_settings(pan_zoom_hash1, "pan_zoom_hash1");
-
     pan_zoom_hash1.setOnZoom(function(level)
     {
         pan_zoom_hash2.zoom(level);
         pan_zoom_hash2.pan(pan_zoom_hash1.getPan());
-        save_svg_pan_zoom_settings(pan_zoom_hash1, "pan_zoom_hash1");
     });
 
     pan_zoom_hash1.setOnPan(function(point)
     {
         pan_zoom_hash2.pan(point);
-        save_svg_pan_zoom_settings(pan_zoom_hash1, "pan_zoom_hash1");
     });
 
 
@@ -662,19 +580,15 @@ window.onload = function()
         }
     );
 
-    retrieve_svg_pan_zoom_settings(pan_zoom_hash2, "pan_zoom_hash2");
-
     pan_zoom_hash2.setOnZoom(function(level)
     {
         pan_zoom_hash1.zoom(level);
         pan_zoom_hash1.pan(pan_zoom_hash2.getPan());
-        save_svg_pan_zoom_settings(pan_zoom_hash2, "pan_zoom_hash2");
     });
 
     pan_zoom_hash2.setOnPan(function(point)
     {
         pan_zoom_hash1.pan(point);
-        save_svg_pan_zoom_settings(pan_zoom_hash2, "pan_zoom_hash2");
     });
 
 
@@ -684,19 +598,17 @@ window.onload = function()
     document.getElementById('hash1_image').style.visibility = "visible";
     document.getElementById('hash2_image').style.visibility = "visible";
 
-    // Default every view to fit its content (the SVGs are cropped to content at
-    // plot time). A saved pan/zoom cookie wins, so returning users keep their view.
-    // The diff view has no viewBox of its own, so fit() cannot help; measure the
-    // layer images instead.
-    if (!diff_saved) {
-        fit_to_content(pan_zoom_diff, document.querySelectorAll('#svg-compo-diff image'))
-            .catch(function(error) {
-                console.error("[kidiff fit] default fit failed", error);
-            });
-    }
+    // Default the diff view to fit its content (the SVGs are cropped to
+    // content at plot time). The diff pane has no viewBox of its own, so
+    // fit() cannot help; measure the layer images instead.
+    fit_to_content(pan_zoom_diff, document.querySelectorAll('#svg-compo-diff image'))
+        .catch(function(error) {
+            console.error("[kidiff fit] default fit failed", error);
+        });
 
     // The side-by-side panes have no viewBox of their own either, so there is
-    // nothing to fit; their saved pan/zoom (restored above) is all they need.
+    // nothing to fit; they stay at their initial (fitted) zoom until the user
+    // pans or zooms them.
 
 };
 
