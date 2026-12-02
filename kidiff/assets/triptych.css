@@ -181,10 +181,26 @@ a:hover {
     box-shadow: none;
 }
 
-/* Declared after :focus so a focused button that is hovered still shows hover. */
+/* Declared after :focus so a focused button that is hovered still shows hover.
+   Deliberately left unguarded (no :not(:disabled)): Bootstrap's :active rule
+   has exactly the specificity a guarded hover would tie with, and this later
+   stylesheet would then cover the pressed shade. Disabled buttons are
+   handled by the rule below instead. */
 .btn-dark:hover {
     background-color: #495057;
     border-color: #51585e;
+}
+
+/* Pin disabled buttons to the resting colour. Bootstrap's own .btn-dark:hover
+   is unguarded, and engines match :hover on disabled controls, so disabling
+   alone would still show a hover shade (and keep it while the pointer rests
+   on the button). This rule comes after the hover rules and wins the cascade
+   at equal specificity. pointer-events is left untouched so the disabled
+   "Zoom to differences" button's title tooltip keeps working. */
+.btn-dark:disabled,
+.btn-dark.disabled {
+    background-color: #343a40;
+    border-color: #343a40;
 }
 
 .btn-dark:focus-visible {

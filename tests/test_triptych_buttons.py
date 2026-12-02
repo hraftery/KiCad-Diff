@@ -3,6 +3,9 @@
 Bootstrap 4 paints its *hover* shade on ``:focus`` too, so a clicked
 ``.btn-dark`` stayed darker until focus moved elsewhere. ``triptych.css``
 neutralises the hover/focus shades and leaves the darker one to ``:active``.
+A disabled button (the "Zoom to differences" button on diff-less pages) must
+also stay at the resting colour under the pointer instead of showing a hover
+shade.
 
 The page is built locally with the verbatim Bootstrap 4.4.1 ``.btn-dark``
 rules (the version ``triptych.html`` links) so it runs without network access.
@@ -32,6 +35,7 @@ BOOTSTRAP_DARK_BUTTON = """
 .btn-dark:hover{color:#fff;background-color:#23272b;border-color:#1d2124}
 .btn-dark:focus,.btn-dark.focus{color:#fff;background-color:#23272b;border-color:#1d2124;box-shadow:0 0 0 .2rem rgba(82,88,93,.5)}
 .btn-dark:not(:disabled):not(.disabled):active,.btn-dark:not(:disabled):not(.disabled).active{color:#fff;background-color:#1d2124;border-color:#171a1d}
+.btn.disabled,.btn:disabled{opacity:.65;box-shadow:none}
 """
 
 PAGE = """<!DOCTYPE html>
@@ -42,6 +46,8 @@ PAGE = """<!DOCTYPE html>
 </head>
 <body>
 <button class="btn btn-dark" id="b">x</button>
+<button class="btn btn-dark" id="d">x</button>
+<button class="btn btn-dark" id="s" disabled>x</button>
 </body>
 </html>
 """
@@ -137,3 +143,48 @@ def test_button_darkens_only_while_pressed(button_page):
     page.keyboard.press("Tab")
     assert page.evaluate("() => document.activeElement.id") == "b"
     assert _box_shadow(page) != "none", "keyboard focus indicator is missing"
+
+
+def test_disabled_button_stays_at_resting_colour(button_page):
+    """A disabled button must not advertise interactivity under the pointer.
+
+    triptych.js disables the "Zoom to differences" button on pages with no
+    positional diff (giving it a title that explains why). Whatever an
+    engine does with ``:hover`` on disabled controls, the button must sit at
+    the resting colour while disabled and light up again once enabled.
+    """
+
+    page, url = button_page
+    page.goto(url)
+
+    # Hovering the (still enabled) button must show the hover shade. This
+    # proves the page can display hover on this very button, so the
+    # assertions below cannot pass vacuously.
+    box = page.locator("#d").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert page.evaluate(
+        "() => getComputedStyle(document.getElementById('d')).backgroundColor"
+    ) == HOVER, "enabled button must show the hover shade"
+
+    # Disabling it while the pointer sits on it (triptych.js does this at
+    # load time) must drop it straight back to the resting colour, without
+    # the pointer moving.
+    page.evaluate("() => { document.getElementById('d').disabled = true; }")
+    assert page.evaluate(
+        "() => getComputedStyle(document.getElementById('d')).backgroundColor"
+    ) == BASE, "disabled button must not show the hover shade"
+
+    # And it must light up again when re-enabled (a 1px nudge re-arms the
+    # hover chain, which engines may have dropped for the disabled control).
+    page.evaluate("() => { document.getElementById('d').disabled = false; }")
+    page.mouse.move(box["x"] + box["width"] / 2 + 1, box["y"] + box["height"] / 2)
+    assert page.evaluate(
+        "() => getComputedStyle(document.getElementById('d')).backgroundColor"
+    ) == HOVER, "re-enabled button must show the hover shade again"
+
+    # A button disabled from the start must also stay at the resting colour.
+    box = page.locator("#s").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert page.evaluate(
+        "() => getComputedStyle(document.getElementById('s')).backgroundColor"
+    ) == BASE, "a button disabled from the start must not show the hover shade"
