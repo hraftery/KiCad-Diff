@@ -170,12 +170,17 @@ def test_panes_share_the_same_view(git_repo, zoom_page, page_errors, tmp_path):
             " && typeof pan_zoom_hash2 !== 'undefined' && pan_zoom_hash2 !== null",
             timeout=15000,
         )
-        # Wait for the initial fit (and its broadcast to the side panes).
+        # Wait for the initial fit (and its broadcast to all three panes —
+        # each pane applies the sync independently, so waiting on one is not
+        # enough before asserting on all of them).
         zoom_page.wait_for_function(
             "pan_zoom_diff.getSizes().realZoom !== 1", timeout=15000
         )
         zoom_page.wait_for_function(
             "pan_zoom_hash1.getSizes().realZoom !== 1", timeout=15000
+        )
+        zoom_page.wait_for_function(
+            "pan_zoom_hash2.getSizes().realZoom !== 1", timeout=15000
         )
 
         # The initial fit must already have all three panes on the same view.
@@ -186,12 +191,21 @@ def test_panes_share_the_same_view(git_repo, zoom_page, page_errors, tmp_path):
         zoom_page.wait_for_function(
             "pan_zoom_hash1.getSizes().realZoom > 1.5", timeout=15000
         )
+        zoom_page.wait_for_function(
+            "pan_zoom_hash2.getSizes().realZoom > 1.5", timeout=15000
+        )
         _assert_views_match(_normalized_views(zoom_page), "after diff-pane zoom")
 
         # Pan a side pane; the diff pane and the other side pane must follow.
         zoom_page.evaluate("pan_zoom_hash1.pan({x: 40, y: 60});")
         zoom_page.wait_for_function(
             "() => { const p = pan_zoom_diff.getPan(); return Math.abs(p.x - (-120)) > 1; }",
+            timeout=15000,
+        )
+        # hash2 has the same geometry as hash1, so after the sync its pan
+        # must equal hash1's.
+        zoom_page.wait_for_function(
+            "() => Math.abs(pan_zoom_hash2.getPan().x - pan_zoom_hash1.getPan().x) < 1",
             timeout=15000,
         )
         _assert_views_match(_normalized_views(zoom_page), "after side-pane pan")
