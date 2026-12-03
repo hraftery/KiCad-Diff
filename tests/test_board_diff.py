@@ -9,6 +9,7 @@ import os
 import re
 
 import board_diff
+import diff_tabs
 
 
 FIXTURES = os.path.join(os.path.dirname(os.path.realpath(__file__)), "fixtures")
@@ -312,3 +313,80 @@ def test_diff_bbox_stays_inside_the_plotted_board(tmp_path):
 
     # Only the pad moved; its local offset must land at the footprint anchor.
     assert bbox == {"x": 25.0, "y": 20.0, "width": 2.0, "height": 0.0}, bbox
+
+
+def _synthetic_items(count, prefix="via", x0=10):
+    """Added-entry items for the table-truncation tests.
+
+    Items are (tab, layers, fields, key, positions) tuples, one per index,
+    with positions marching along x so the bbox can be told apart from a
+    truncated subset.
+    """
+
+    items = []
+    for n in range(count):
+        items.append((
+            "Vias",
+            ["F.Cu"],
+            ("{}{}".format(prefix, n), "{} 10".format(x0 + n)),
+            "{}{}".format(prefix, n),
+            [(x0 + n, 10)],
+        ))
+    return items
+
+
+def test_diff_table_caps_entries_at_thirty():
+    """Each side shows at most 30 rows, then a count of the hidden ones."""
+
+    html, _ = diff_tabs.render_diff_tabs(
+        [("Vias", ["Ref", "At"])], [], _synthetic_items(35), lambda item: True
+    )
+    rows = data_rows(tab_sections(html)["Vias"])
+
+    # The left table has no rows (nothing removed); the right one shows 30
+    # entries plus the row counting the hidden rest.
+    assert len(rows) == 31, len(rows)
+    assert "5 more entries not shown" in rows[-1]
+    assert "via29" in rows[29]
+    assert "via30" not in html
+
+
+def test_diff_table_more_row_is_singular_for_one_entry():
+    html, _ = diff_tabs.render_diff_tabs(
+        [("Vias", ["Ref", "At"])], [], _synthetic_items(31), lambda item: True
+    )
+    rows = data_rows(tab_sections(html)["Vias"])
+    assert "1 more entry not shown" in rows[-1]
+
+
+def test_diff_table_caps_both_sides_independently():
+    """Removed entries cap on the left table, added ones on the right."""
+
+    items1 = _synthetic_items(32, prefix="old")
+    items2 = _synthetic_items(40, prefix="new", x0=100)
+    html, _ = diff_tabs.render_diff_tabs(
+        [("Vias", ["Ref", "At"])], items1, items2, lambda item: True
+    )
+    rows = data_rows(tab_sections(html)["Vias"])
+    assert any("2 more entries not shown" in row for row in rows), rows
+    assert any("10 more entries not shown" in row for row in rows), rows
+
+
+def test_diff_table_without_truncation_has_no_more_row():
+    html, _ = diff_tabs.render_diff_tabs(
+        [("Vias", ["Ref", "At"])], [], _synthetic_items(30), lambda item: True
+    )
+    rows = data_rows(tab_sections(html)["Vias"])
+    assert len(rows) == 30
+    assert "not shown" not in html
+
+
+def test_diff_bbox_covers_truncated_entries():
+    """Truncation must not shrink the "Zoom to differences" bbox."""
+
+    _, bbox = diff_tabs.render_diff_tabs(
+        [("Vias", ["Ref", "At"])], [], _synthetic_items(35), lambda item: True
+    )
+    # Positions from all 35 entries span x 10..44 even though only 30 rows
+    # are rendered.
+    assert bbox == {"x": 10, "y": 10, "width": 34, "height": 0}, bbox

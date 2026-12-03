@@ -13,6 +13,42 @@ import html
 from difflib import SequenceMatcher
 
 
+# Number of entry rows shown per table before the rest is collapsed into a
+# "x more entries not shown" row. Positions still feed the diff bbox from
+# every entry, so "Zoom to differences" spans all changes even when the
+# table only lists the first ones.
+MAX_TABLE_ENTRIES = 30
+
+
+def _entry_row(fields):
+    """Render one escaped table row of field values."""
+
+    return "<tr>" + "".join(
+        "<td>{}</td>".format(html.escape(str(value))) for value in fields
+    ) + "</tr>\n"
+
+
+def _render_rows(rows, colspan, limit):
+    """Render at most ``limit`` entry rows and count the hidden rest.
+
+    When rows are dropped, a final row spanning ``colspan`` columns states
+    how many entries are not shown. Returns (html, hidden_count).
+    """
+
+    hidden = len(rows) - limit
+
+    if hidden <= 0:
+        return "".join(rows), 0
+
+    noun = "entry" if hidden == 1 else "entries"
+    more_row = (
+        "<tr><td colspan='{}' style='text-align: center'>"
+        "{} more {} not shown</td></tr>\n"
+    ).format(colspan, hidden, noun)
+
+    return "".join(rows[:limit]) + more_row, hidden
+
+
 def _bbox_of_points(points):
     """Union bounding box of an iterable of (x, y) tuples, or None if empty."""
 
@@ -102,19 +138,24 @@ def render_diff_tabs(tabs, items1, items2, match):
         tbL = header
         tbR = header
 
+        # Rows are collected first so positions feed the bbox from every
+        # entry; the rendering below caps what is shown per side.
+        rows_left = []
+        rows_right = []
+
         for tag, i1, i2, j1, j2 in SequenceMatcher(None, keys1, keys2).get_opcodes():
             if tag in ("delete", "replace"):
                 for fields, positions in zip(fields1[i1:i2], positions1[i1:i2]):
-                    tbL += "<tr>" + "".join(
-                        "<td>{}</td>".format(html.escape(str(value))) for value in fields
-                    ) + "</tr>\n"
+                    rows_left.append(_entry_row(fields))
                     bbox_points.extend(positions)
             if tag in ("insert", "replace"):
                 for fields, positions in zip(fields2[j1:j2], positions2[j1:j2]):
-                    tbR += "<tr>" + "".join(
-                        "<td>{}</td>".format(html.escape(str(value))) for value in fields
-                    ) + "</tr>\n"
+                    rows_right.append(_entry_row(fields))
                     bbox_points.extend(positions)
+
+        colspan = len(headers)
+        tbL += _render_rows(rows_left, colspan, MAX_TABLE_ENTRIES)[0]
+        tbR += _render_rows(rows_right, colspan, MAX_TABLE_ENTRIES)[0]
 
         combined = (
             tsl + tbL + "</table></div></div>\n"

@@ -590,7 +590,7 @@ function install_wheel_input(svg, pan_zoom_object)
 // --- Region rail -----------------------------------------------------------
 //
 // A narrow fixed column on the left that labels the page's three regions
-// (Visual Diff, Before/After, Diff Table) with one segment per region, sized
+// (Visual, Side-by-side, Table) with one segment per region, sized
 // proportionally to how much page height the region occupies, plus a thumb
 // showing which part of the page is currently on screen — a scrollbar for
 // the whole page. Clicking a segment smooth-scrolls to that region.
