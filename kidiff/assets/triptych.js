@@ -587,6 +587,141 @@ function install_wheel_input(svg, pan_zoom_object)
     }, {passive: false});
 }
 
+// --- Region rail -----------------------------------------------------------
+//
+// A narrow fixed column on the left that labels the page's three regions
+// (Visual Diff, Before/After, Diff Table) with one segment per region, sized
+// proportionally to how much page height the region occupies, plus a thumb
+// showing which part of the page is currently on screen — a scrollbar for
+// the whole page. Clicking a segment smooth-scrolls to that region.
+//
+// triptych.css shows the rail from 540px viewports and hides it below,
+// reserving body space symmetrically; the JS only relies on clientHeight
+// being 0 while the rail is hidden. Regions are located once at build time;
+// a region that does not exist (e.g. a hand-built stand-in page without
+// diff tables) is left out and the remaining segments close over the page
+// bottom.
+
+var REGION_RAIL_REGIONS = [
+    {id: "compo-container", label: "Visual"},
+    {id: "sbs-container", label: "Side-by-side"},
+    {selector: ".tabbed", label: "Table"}
+];
+
+var region_rail = null;
+
+function region_rail_build()
+{
+    var rail = document.createElement("div");
+    rail.className = "region-rail";
+    rail.id = "region-rail";
+
+    var segments = [];
+
+    for (var i = 0; i < REGION_RAIL_REGIONS.length; i++) {
+        var spec = REGION_RAIL_REGIONS[i];
+        var region = spec.id
+            ? document.getElementById(spec.id)
+            : document.querySelector(spec.selector);
+
+        if (!region) {
+            continue;
+        }
+
+        var segment = document.createElement("button");
+        segment.type = "button";
+        segment.className = "region-rail-segment";
+        segment.textContent = spec.label;
+        segment.title = "Scroll to " + spec.label;
+        segment.addEventListener("click", function(region_element) {
+            return function() {
+                window.scrollTo({
+                    top: region_element.getBoundingClientRect().top + window.pageYOffset - 8,
+                    behavior: "smooth"
+                });
+            };
+        }(region));
+
+        rail.appendChild(segment);
+        segments.push({element: segment, region: region});
+    }
+
+    if (segments.length === 0) {
+        return;
+    }
+
+    var thumb = document.createElement("div");
+    thumb.className = "region-rail-thumb";
+    rail.appendChild(thumb);
+
+    document.body.appendChild(rail);
+
+    region_rail = {rail: rail, thumb: thumb, segments: segments};
+
+    window.addEventListener("scroll", region_rail_update, {passive: true});
+    window.addEventListener("resize", region_rail_update);
+    region_rail_update();
+}
+
+function region_rail_update()
+{
+    if (!region_rail) {
+        return;
+    }
+
+    var rail_height = region_rail.rail.clientHeight;
+
+    if (rail_height < 1) {
+        return;
+    }
+
+    var page_height = document.documentElement.scrollHeight;
+    var scroll_y = window.pageYOffset;
+    var viewport_height = window.innerHeight;
+
+    if (page_height < 1) {
+        return;
+    }
+
+    // Segment boundaries in document coordinates: the page top opens the
+    // first region, each following region starts where its element starts,
+    // and the page bottom closes the last one. Gaps between elements belong
+    // to the preceding region.
+    var boundaries = [0];
+
+    for (var i = 1; i < region_rail.segments.length; i++) {
+        boundaries.push(
+            region_rail.segments[i].region.getBoundingClientRect().top + window.pageYOffset
+        );
+    }
+
+    boundaries.push(page_height);
+
+    for (var i = 0; i < region_rail.segments.length; i++) {
+        var start = Math.min(boundaries[i], boundaries[i + 1]) / page_height;
+        var end = Math.max(boundaries[i], boundaries[i + 1]) / page_height;
+        var element = region_rail.segments[i].element;
+
+        element.style.top = (start * rail_height) + "px";
+        element.style.height = (Math.max((end - start) * rail_height, 0)) + "px";
+    }
+
+    // The thumb mirrors the on-screen window: offset and height are the
+    // scroll position and the viewport height as a fraction of the page,
+    // clamped so it stays inside the rail (and at least visible) when the
+    // page is barely taller than the viewport.
+    var thumb_height = Math.min(
+        Math.max(viewport_height / page_height * rail_height, 10),
+        rail_height
+    );
+    var thumb_top = scroll_y / page_height * rail_height;
+
+    thumb_top = Math.min(Math.max(thumb_top, 0), rail_height - thumb_height);
+
+    region_rail.thumb.style.top = thumb_top + "px";
+    region_rail.thumb.style.height = thumb_height + "px";
+}
+
 window.onkeydown = function(e)
 {
     keysDown[e.key] = true;
@@ -796,6 +931,10 @@ window.onload = function()
     document.getElementById('svg-compo-diff').style.visibility = "visible";
     document.getElementById('hash1_image').style.visibility = "visible";
     document.getElementById('hash2_image').style.visibility = "visible";
+
+    // The region rail is independent of the pan/zoom state; build it now
+    // that the page regions exist.
+    region_rail_build();
 
     // Default every pane to fit its content (the SVGs are cropped to content
     // at plot time). The diff pane has no viewBox of its own, so fit() cannot
