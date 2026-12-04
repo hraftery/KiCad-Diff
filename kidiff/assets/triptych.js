@@ -509,42 +509,91 @@ function broadcast_pane_view(source_index)
 // - Mouse wheel notch: an integer pixel delta of a full notch (>= 100 px in
 //   Chrome on Windows and macOS); deltas reported in lines or pages
 //   (deltaMode 1/2, Firefox) always come from a wheel.
-// - Trackpad two-finger scroll: small, often fractional pixel deltas.
+// - Trackpad two-finger scroll and Magic Mouse swipe: small, often fractional
+//   pixel deltas, horizontal motion, or a rapid stream whose delta changes
+//   from one event to the next as the gesture accelerates and decelerates.
 //
-// A plain wheel event therefore pans when it looks like two-finger scroll
+// A plain wheel event therefore pans when it looks like a continuous scroll
 // (content follows the fingers 1:1) and zooms at the cursor when it looks
-// like a notch or a pinch. The heuristic can misread an edge case (a violent
-// two-finger flick emitting one >= 100 px integer delta zooms once, and a
-// smooth-scrolling mouse reporting fractional deltas pans); both readings
-// stay usable, and ctrl+wheel always zooms.
+// like a notch or a pinch. A large integer on its own is not enough: trackpads
+// and the Magic Mouse reach three-digit deltas during a fast flick, while a
+// wheel notch is an isolated tick or a repeated quantized delta. So inside a
+// running gesture a large integer only zooms when it repeats the previous
+// notch size; a changing magnitude is a flick and pans. A wheel notch that
+// arrives right after a pan is therefore swallowed rather than trapping the
+// whole spin in pan mode. Both readings stay usable, and ctrl+wheel always
+// zooms.
 //
 // The zoom branch mirrors svg-pan-zoom 3.6.1's handleMouseWheel delta maths
 // (the deltaMode=0 wheelDelta adjustment and the log/divider smoothing), so
 // wheel and pinch zoom feel like the zoom they replace.
 
 var WHEEL_NOTCH_MIN_PIXELS = 100;
+var WHEEL_RAPID_STREAM_MS = 40;
+var WHEEL_STICKY_PAN_MS = 100;
 
-function wheel_event_is_notch(evt)
+function wheel_delta_repeats_gesture(evt, gesture)
+{
+    return Math.abs(evt.deltaY) === Math.abs(gesture.delta_y);
+}
+
+function wheel_event_is_notch(evt, gesture)
 {
     // Lines (1) and pages (2) only come from a mouse wheel.
     if (evt.deltaMode !== 0) {
         return true;
     }
 
+    // Horizontal motion means a swipe (trackpad or Magic Mouse); a wheel
+    // notch never scrolls sideways.
+    if (evt.deltaX !== 0) {
+        return false;
+    }
+
     // A notch is an integer delta of at least WHEEL_NOTCH_MIN_PIXELS; a
-    // two-finger scroll is small and usually fractional.
-    return Number.isInteger(evt.deltaY)
-        && Math.abs(evt.deltaY) >= WHEEL_NOTCH_MIN_PIXELS;
+    // continuous scroll is small, fractional, or both.
+    if (!Number.isInteger(evt.deltaY)
+        || Math.abs(evt.deltaY) < WHEEL_NOTCH_MIN_PIXELS) {
+        return false;
+    }
+
+    var gap = Date.now() - gesture.time;
+
+    // Continuous devices ramp through three-digit integer deltas during a
+    // fast flick, changing the delta on every event. A wheel repeats the same
+    // quantized delta for every notch, so only an exact repeat keeps a rapid
+    // stream in zoom mode.
+    if (gap < WHEEL_RAPID_STREAM_MS
+        && !wheel_delta_repeats_gesture(evt, gesture)) {
+        return false;
+    }
+
+    // The tail of a flick can arrive after a short pause. Keep panning a
+    // little longer, but still let a repeated notch size zoom so one
+    // swallowed notch cannot trap a whole wheel spin.
+    if (gesture.mode === "pan" && gap < WHEEL_STICKY_PAN_MS
+        && !wheel_delta_repeats_gesture(evt, gesture)) {
+        return false;
+    }
+
+    return true;
 }
 
 function install_wheel_input(svg, pan_zoom_object)
 {
     var last_zoom_time = Date.now();
+    var wheel_gesture = {time: 0, mode: null, delta_y: 0};
 
     svg.addEventListener("wheel", function(evt) {
         evt.preventDefault();
 
-        if (evt.ctrlKey || wheel_event_is_notch(evt)) {
+        var zoom = evt.ctrlKey || wheel_event_is_notch(evt, wheel_gesture);
+
+        wheel_gesture.time = Date.now();
+        wheel_gesture.mode = zoom ? "zoom" : "pan";
+        wheel_gesture.delta_y = evt.deltaY;
+
+        if (zoom) {
             // Trackpad pinch or mouse wheel notch: zoom at the cursor point.
             var time_delta = Date.now() - last_zoom_time;
             last_zoom_time = Date.now();

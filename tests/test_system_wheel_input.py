@@ -6,15 +6,18 @@ heuristically:
 
 - trackpad pinch: ``ctrlKey`` wheel events (macOS and Windows),
 - mouse wheel notch: an integer pixel delta of >= 100 px, or deltas in
-  lines/pages (``deltaMode`` 1/2),
-- trackpad two-finger scroll: small, often fractional pixel deltas.
+  lines/pages (``deltaMode`` 1/2), repeated or isolated,
+- trackpad two-finger scroll and Magic Mouse swipe: small, often fractional
+  pixel deltas, horizontal motion, or a rapid stream whose delta keeps
+  changing as the gesture accelerates and decelerates.
 
-Plain wheel events must pan the panes 1:1 when they look like two-finger
+Plain wheel events must pan the panes 1:1 when they look like a continuous
 scroll and zoom at the cursor when they look like a notch or a pinch;
 svg-pan-zoom's built-in handler would zoom on every event. Trusted
 ``page.mouse.wheel`` events carry notch-sized integer deltas, so they behave
 like a mouse wheel; two-finger scroll is synthesized as small fractional
-``WheelEvent``s and pinch as ``ctrlKey`` ones (real trackpad gestures cannot
+``WheelEvent``s, a fast Magic Mouse flick as a rapid stream of changing
+integer deltas, and pinch as ``ctrlKey`` ones (real trackpad gestures cannot
 be synthesized).
 
 Skipped without KiCad or Playwright.
@@ -22,6 +25,7 @@ Skipped without KiCad or Playwright.
 See ``tests/conftest.py`` for the shared ``git_repo`` fixture and marks.
 """
 
+import time
 import urllib.parse
 
 import pytest
@@ -118,6 +122,30 @@ _SYNTH_WHEEL = """
 }
 """
 
+# Dispatch a stream of wheel events without any Python round trips between
+# them, so they stay inside the rapid-stream window. An optional busy wait
+# reproduces a gesture tail that arrives just after the rapid window.
+_SYNTH_WHEEL_STREAM = """
+(args) => {
+    const svg = document.getElementById(args.id);
+    const rect = svg.getBoundingClientRect();
+    const until = performance.now() + (args.wait_ms || 0);
+    while (performance.now() < until) {}
+
+    for (const event of args.events) {
+        svg.dispatchEvent(new WheelEvent('wheel', {
+            deltaX: event.deltaX,
+            deltaY: event.deltaY,
+            ctrlKey: event.ctrlKey || false,
+            clientX: rect.x + rect.width / 2,
+            clientY: rect.y + rect.height / 2,
+            bubbles: true,
+            cancelable: true
+        }));
+    }
+}
+"""
+
 
 def _open_pcb_page(wheel_page, url):
     """Load a PCB triptych page and wait for the panes and the initial fit."""
@@ -159,7 +187,7 @@ def _pane_centre(wheel_page, element_id):
 def test_two_finger_scroll_pans_and_wheel_notch_and_pinch_zoom(
     git_repo, wheel_page, page_errors, tmp_path
 ):
-    """Two-finger scroll pans; mouse-wheel notches and pinch zoom."""
+    """Two-finger scroll and Magic Mouse flicks pan; notches and pinch zoom."""
 
     repo, board_relpath, rev1, rev2 = git_repo
     output_dir = tmp_path / "out"
@@ -196,7 +224,61 @@ def test_two_finger_scroll_pans_and_wheel_notch_and_pinch_zoom(
         assert after["realZoom"] == pytest.approx(before["realZoom"]), \
             "a sub-notch integer delta changed the zoom"
 
+        # --- Magic Mouse flick: rapid three-digit deltas still pan ---------
+        # A fast Magic Mouse swipe ramps from small deltas through integers
+        # past the notch threshold; the changing magnitude shows a continuous
+        # device, not a quantized wheel.
+        before = wheel_page.evaluate(_PANE_STATE, "diff")
+        wheel_page.evaluate(_SYNTH_WHEEL_STREAM, {
+            "id": "svg-compo-diff",
+            "events": [
+                {"deltaX": 0, "deltaY": 20},
+                {"deltaX": 0, "deltaY": 60},
+                {"deltaX": 0, "deltaY": 105},
+                {"deltaX": 0, "deltaY": 70},
+                {"deltaX": 0, "deltaY": 30},
+            ],
+        })
+        after = wheel_page.evaluate(_PANE_STATE, "diff")
+
+        assert after["pan"]["y"] == pytest.approx(before["pan"]["y"] - 285, abs=0.1)
+        assert after["realZoom"] == pytest.approx(before["realZoom"]), \
+            "a Magic Mouse flick changed the zoom"
+
+        # --- flick tail after a short pause still pans ---------------------
+        # Momentum events can arrive just after the rapid window; the gesture
+        # stays a pan because the magnitude keeps changing.
+        before = wheel_page.evaluate(_PANE_STATE, "diff")
+        wheel_page.evaluate(_SYNTH_WHEEL_STREAM, {
+            "id": "svg-compo-diff",
+            "wait_ms": 50,
+            "events": [{"deltaX": 0, "deltaY": 120}],
+        })
+        after = wheel_page.evaluate(_PANE_STATE, "diff")
+
+        assert after["pan"]["y"] == pytest.approx(before["pan"]["y"] - 120, abs=0.1)
+        assert after["realZoom"] == pytest.approx(before["realZoom"]), \
+            "a Magic Mouse momentum tail changed the zoom"
+
+        # --- diagonal three-digit swipe pans -------------------------------
+        before = wheel_page.evaluate(_PANE_STATE, "diff")
+        wheel_page.evaluate(_SYNTH_WHEEL_STREAM, {
+            "id": "svg-compo-diff",
+            "wait_ms": 120,
+            "events": [{"deltaX": -5, "deltaY": 140}],
+        })
+        after = wheel_page.evaluate(_PANE_STATE, "diff")
+
+        assert after["pan"]["y"] == pytest.approx(before["pan"]["y"] - 140, abs=0.1)
+        assert after["pan"]["x"] == pytest.approx(before["pan"]["x"] + 5, abs=0.1)
+        assert after["realZoom"] == pytest.approx(before["realZoom"]), \
+            "a diagonal swipe changed the zoom"
+
         # --- diff pane: mouse wheel notch zooms ----------------------------
+        # Let the pan gesture go idle so the next tick is a fresh notch
+        # rather than the tail of the swipe above.
+        time.sleep(0.25)
+
         before = wheel_page.evaluate(_PANE_STATE, "diff")
         wheel_page.mouse.wheel(0, 120)
         wheel_page.wait_for_function(
@@ -246,6 +328,10 @@ def test_two_finger_scroll_pans_and_wheel_notch_and_pinch_zoom(
             "two-finger scroll on a side pane changed the zoom"
 
         # --- side pane: mouse wheel notch zooms ----------------------------
+        # The side pane has its own gesture state; wait out the pan above so
+        # the notch is not swallowed as that gesture's tail.
+        time.sleep(0.25)
+
         before = wheel_page.evaluate(_PANE_STATE, "hash1")
         wheel_page.mouse.wheel(0, 120)
         wheel_page.wait_for_function(
