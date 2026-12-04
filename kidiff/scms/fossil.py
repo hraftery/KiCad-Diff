@@ -29,7 +29,18 @@ class scm(generic_scm):
         if kicad_project_dir == ".":
             prj_path = ""
 
-        if (not commit1 == board_filename) and (not commit2 == board_filename):
+        fossilPath = os.path.join(prj_path, board_filename)
+
+        cache1 = scm.read_revision_cache(
+            settings.output_dir, artifact1, generic_scm.PCB_CACHE, "fossil",
+            repo_path, artifact1, fossilPath, board_filename,
+        )
+        cache2 = scm.read_revision_cache(
+            settings.output_dir, artifact2, generic_scm.PCB_CACHE, "fossil",
+            repo_path, artifact2, fossilPath, board_filename,
+        )
+
+        if (cache1 is None or cache2 is None) and (not commit1 == board_filename) and (not commit2 == board_filename):
 
             cmd = ["fossil", "diff", "--brief", "-r", artifact1, "--to", artifact2]
 
@@ -51,88 +62,93 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        fossilPath = os.path.join(prj_path, board_filename)
-
         if not commit1 == board_filename:
-            fossilArtifact1 = [
-                "fossil",
-                "cat",
-                repo_path + fossilPath,
-                "-r",
-                artifact1,
-            ]
+            if cache1 is not None:
+                dateDiff1, timeDiff1 = cache1["datetime"].split(" ")
+            else:
+                fossilArtifact1 = [
+                    "fossil",
+                    "cat",
+                    repo_path + fossilPath,
+                    "-r",
+                    artifact1,
+                ]
+                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact1)
+                with open(os.path.join(outputDir1, board_filename), "w") as f:
+                    f.write(stdout)
 
-        if not commit2 == board_filename:
-            fossilArtifact2 = [
-                "fossil",
-                "cat",
-                repo_path + fossilPath,
-                "-r",
-                artifact2,
-            ]
+                fossilDateTime1 = ["fossil", "info", artifact1]
+                dateTime, _ = settings.run_cmd(repo_path, fossilDateTime1)
+                (
+                    uuid,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    artifactRef,
+                    dateDiff1,
+                    timeDiff1,
+                    *junk1,
+                ) = dateTime.split(" ")
 
-        if not commit1 == board_filename:
-            fossilDateTime1 = ["fossil", "info", artifact1]
-
+                scm.write_revision_cache(
+                    settings.output_dir, artifact1, generic_scm.PCB_CACHE, "fossil",
+                    repo_path, artifact1, fossilPath, dateDiff1 + " " + timeDiff1,
+                )
         else:
             artifact1 = board_filename
+            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             dateDiff1 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
             timeDiff1 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
 
         if not commit2 == board_filename:
-            fossilDateTime2 = ["fossil", "info", artifact2]
+            if cache2 is not None:
+                dateDiff2, timeDiff2 = cache2["datetime"].split(" ")
+            else:
+                fossilArtifact2 = [
+                    "fossil",
+                    "cat",
+                    repo_path + fossilPath,
+                    "-r",
+                    artifact2,
+                ]
+                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact2)
+                with open(os.path.join(outputDir2, board_filename), "w") as f:
+                    f.write(stdout)
+
+                fossilDateTime2 = ["fossil", "info", artifact2]
+                dateTime, _ = settings.run_cmd(repo_path, fossilDateTime2)
+                (
+                    uuid,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    artifactRef,
+                    dateDiff2,
+                    timeDiff2,
+                    *junk2,
+                ) = dateTime.split(" ")
+
+                scm.write_revision_cache(
+                    settings.output_dir, artifact2, generic_scm.PCB_CACHE, "fossil",
+                    repo_path, artifact2, fossilPath, dateDiff2 + " " + timeDiff2,
+                )
         else:
             artifact2 = board_filename
+            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             dateDiff2 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
             timeDiff2 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
-
-        if not commit1 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, fossilArtifact1)
-            with open(os.path.join(outputDir1, board_filename), "w") as f:
-                f.write(stdout)
-            dateTime, _ = settings.run_cmd(repo_path, fossilDateTime1)
-            (
-                uuid,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                artifactRef,
-                dateDiff1,
-                timeDiff1,
-                *junk1,
-            ) = dateTime.split(" ")
-        else:
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
-
-        if not commit2 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, fossilArtifact2)
-            with open(os.path.join(outputDir2, board_filename), "w") as f:
-                f.write(stdout)
-            dateTime, _ = settings.run_cmd(repo_path, fossilDateTime2)
-            (
-                uuid,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                _,
-                artifactRef,
-                dateDiff2,
-                timeDiff2,
-                *junk2,
-            ) = dateTime.split(" ")
-        else:
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
 
         dateTime = dateDiff1 + " " + timeDiff1 + " " + dateDiff2 + " " + timeDiff2
 

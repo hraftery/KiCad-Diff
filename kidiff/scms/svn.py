@@ -30,7 +30,18 @@ class scm(generic_scm):
         if kicad_project_dir == ".":
             prj_path = ""
 
-        if (not commit1 == board_filename) and (not commit2 == board_filename):
+        board_subpath = os.path.join(prj_path, board_filename)
+
+        cache1 = scm.read_revision_cache(
+            settings.output_dir, artifact1, generic_scm.PCB_CACHE, "svn",
+            repo_path, artifact1, board_subpath, board_filename,
+        )
+        cache2 = scm.read_revision_cache(
+            settings.output_dir, artifact2, generic_scm.PCB_CACHE, "svn",
+            repo_path, artifact2, board_subpath, board_filename,
+        )
+
+        if (cache1 is None or cache2 is None) and (not commit1 == board_filename) and (not commit2 == board_filename):
             cmd = ["svn", "diff", "--summarize", "-r", artifact1 + ":" + artifact2, prj_path + board_filename,]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
@@ -51,60 +62,59 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        board_subpath = os.path.join(prj_path, board_filename)
-
         if not commit1 == board_filename:
-            svnArtifact1 = ["svn", "cat", "-r", artifact1, board_subpath]
+            if cache1 is not None:
+                time1 = cache1["datetime"]
+            else:
+                svnArtifact1 = ["svn", "cat", "-r", artifact1, board_subpath]
+                stdout, stderr = settings.run_cmd(repo_path, svnArtifact1)
+                with open(os.path.join(outputDir1, board_filename), "w") as fout1:
+                    fout1.write(stdout)
 
-        if not commit2 == board_filename:
-            svnArtifact2 = ["svn", "cat", "-r", artifact2, board_subpath]
+                svnDateTime1 = ["svn", "log", "-r", artifact1]
+                stdout, stderr = settings.run_cmd(repo_path, svnDateTime1)
+                cmt = (stdout.splitlines()[1]).split("|")
+                _, SVNdate1, SVNtime1, SVNutc, *_ = cmt[2].split(" ")
+                time1 = SVNdate1 + " " + SVNtime1
 
-        if not commit1 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, svnArtifact1)
-            with open(os.path.join(outputDir1, board_filename), "w") as fout1:
-                fout1.write(stdout)
-        else:
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
-
-        if not commit2 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, svnArtifact2)
-            with open(os.path.join(outputDir2, board_filename), "w") as fout2:
-                fout2.write(stdout)
-        else:
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
-
-        if not commit1 == board_filename:
-            svnDateTime1 = ["svn", "log", "-r", artifact1]
-
-        if not commit2 == board_filename:
-            svnDateTime2 = ["svn", "log", "-r", artifact2]
-
-        if not commit1 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, svnDateTime1)
-            dateTime = stdout
-            cmt = (dateTime.splitlines()[1]).split("|")
-            _, SVNdate1, SVNtime1, SVNutc, *_ = cmt[2].split(" ")
+                scm.write_revision_cache(
+                    settings.output_dir, artifact1, generic_scm.PCB_CACHE, "svn",
+                    repo_path, artifact1, board_subpath, time1,
+                )
         else:
             artifact1 = board_filename
+            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             SVNdate1 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
             SVNtime1 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
-
-        time1 = SVNdate1 + " " + SVNtime1
+            time1 = SVNdate1 + " " + SVNtime1
 
         if not commit2 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, svnDateTime2)
-            dateTime = stdout
+            if cache2 is not None:
+                time2 = cache2["datetime"]
+            else:
+                svnArtifact2 = ["svn", "cat", "-r", artifact2, board_subpath]
+                stdout, stderr = settings.run_cmd(repo_path, svnArtifact2)
+                with open(os.path.join(outputDir2, board_filename), "w") as fout2:
+                    fout2.write(stdout)
 
-            cmt = (dateTime.splitlines()[1]).split("|")
-            _, SVNdate2, SVNtime2, SVNutc, *_ = cmt[2].split(" ")
+                svnDateTime2 = ["svn", "log", "-r", artifact2]
+                stdout, stderr = settings.run_cmd(repo_path, svnDateTime2)
+                cmt = (stdout.splitlines()[1]).split("|")
+                _, SVNdate2, SVNtime2, SVNutc, *_ = cmt[2].split(" ")
+                time2 = SVNdate2 + " " + SVNtime2
+
+                scm.write_revision_cache(
+                    settings.output_dir, artifact2, generic_scm.PCB_CACHE, "svn",
+                    repo_path, artifact2, board_subpath, time2,
+                )
         else:
             artifact2 = board_filename
+            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             SVNdate2 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
             SVNtime2 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
-
-        time2 = SVNdate2 + " " + SVNtime2
+            time2 = SVNdate2 + " " + SVNtime2
 
         return artifact1, artifact2, time1 + " " + time2
 
@@ -177,7 +187,16 @@ class scm(generic_scm):
         if kicad_project_dir == ".":
             prj_path = ""
 
-        if (not isLocal1) and (not isLocal2):
+        cache1 = scm.read_revision_cache(
+            settings.output_dir, rev1, generic_scm.SCH_CACHE, "svn",
+            repo_path, rev1, kicad_project_dir, page_filename,
+        )
+        cache2 = scm.read_revision_cache(
+            settings.output_dir, rev2, generic_scm.SCH_CACHE, "svn",
+            repo_path, rev2, kicad_project_dir, page_filename,
+        )
+
+        if (cache1 is None or cache2 is None) and (not isLocal1) and (not isLocal2):
             cmd = ["svn", "diff", "--summarize", "-r", rev1 + ":" + rev2, kicad_project_dir]
             stdout, stderr = settings.run_cmd(repo_path, cmd)
             changed = any(path.endswith(".kicad_sch") for path in stdout.splitlines())
@@ -192,17 +211,38 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
         
-        scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, rev1, isLocal1, page_filename)
-        scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, rev2, isLocal2, page_filename)
+        if cache1 is None:
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, rev1, isLocal1, page_filename)
+            scm.write_revision_cache(
+                settings.output_dir, rev1, generic_scm.SCH_CACHE, "svn",
+                repo_path, rev1, kicad_project_dir, None,
+            )
+
+        if cache2 is None:
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, rev2, isLocal2, page_filename)
+            scm.write_revision_cache(
+                settings.output_dir, rev2, generic_scm.SCH_CACHE, "svn",
+                repo_path, rev2, kicad_project_dir, None,
+            )
     
     @staticmethod
     def get_artefacts(repo_path, kicad_project_dir, board_filename):
         """Returns list of commits from a directory"""
 
         cmd = ["svn", "log", "--xml", "-r", "HEAD:0", os.path.join(kicad_project_dir, board_filename)]
-        stdout, _ = settings.run_cmd(repo_path, cmd)
+        stdout, _stderr, ret = settings.run_cmd_status(repo_path, cmd)
 
-        root = et.fromstring(stdout)
+        if ret != 0:
+            print("\nERROR: Could not read the SVN log for {}.".format(board_filename))
+            print("       Check the repository URL and your network connection.")
+            sys.exit(1)
+
+        try:
+            root = et.fromstring(stdout)
+        except et.ParseError:
+            print("\nERROR: The SVN log for {} was not valid XML.".format(board_filename))
+            sys.exit(1)
+
         commits = []
 
         for entry in root.findall('./logentry'):

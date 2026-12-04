@@ -960,6 +960,9 @@ def options_summary(args):
     if args.no_browser:
         options.append("no browser")
 
+    if args.no_cache:
+        options.append("no cache")
+
     return options
 
 
@@ -1011,6 +1014,12 @@ def parse_cli_args():
         dest="no_browser",
         help="Do not open a browser window for the webserver (useful for tests and headless runs)",
     )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        dest="no_cache",
+        help="Fetch commit files again even when their output folders already exist",
+    )
     args = parser.parse_args()
 
     if args.verbose >= 3:
@@ -1034,6 +1043,9 @@ if __name__ == "__main__":
 
         if args.webserver_disable:
             print("WARNING: --live-assets has no effect with -w (webserver disabled)")
+
+    if args.no_cache:
+        settings.no_cache = True
 
     if args.kicad_pcb is None:
         kicad_pcb_path, kicad_project_path, board_filename = launch_filepicker()

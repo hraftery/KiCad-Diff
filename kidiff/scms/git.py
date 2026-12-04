@@ -36,7 +36,18 @@ class scm(generic_scm):
         if kicad_project_dir == ".":
             prj_path = ""
 
-        if (not commit1 == board_filename) and (not commit2 == board_filename):
+        board_subpath = os.path.join(prj_path, board_filename)
+
+        cache1 = scm.read_revision_cache(
+            settings.output_dir, artifact1, generic_scm.PCB_CACHE, "git",
+            repo_path, artifact1, board_subpath, board_filename,
+        )
+        cache2 = scm.read_revision_cache(
+            settings.output_dir, artifact2, generic_scm.PCB_CACHE, "git",
+            repo_path, artifact2, board_subpath, board_filename,
+        )
+
+        if (cache1 is None or cache2 is None) and (not commit1 == board_filename) and (not commit2 == board_filename):
             cmd = ["git", "diff", "--name-only", artifact1, artifact2, "."]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
@@ -58,51 +69,51 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        board_subpath = os.path.join(prj_path, board_filename)
-
         if not commit1 == board_filename:
-            gitArtifact1 = ["git", "show", artifact1 + ":" + board_subpath]
+            if cache1 is not None:
+                time1 = cache1["datetime"]
+            else:
+                gitArtifact1 = ["git", "show", artifact1 + ":" + board_subpath]
+                stdout, stderr = settings.run_cmd(repo_path, gitArtifact1)
+                with open(os.path.join(outputDir1, board_filename), "w") as fout1:
+                    fout1.write(stdout)
 
-        if not commit2 == board_filename:
-            gitArtifact2 = ["git", "show", artifact2 + ":" + board_subpath]
+                gitDateTime1 = ["git", "show", "-s", '--format="%ci"', artifact1]
+                stdout, stderr = settings.run_cmd(repo_path, gitDateTime1)
+                date1, time1, UTC = stdout.split(" ")
+                time1 = date1 + " " + time1
 
-        if not commit1 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, gitArtifact1)
-            with open(os.path.join(outputDir1, board_filename), "w") as fout1:
-                fout1.write(stdout)
-        else:
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
-
-        if not commit2 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, gitArtifact2)
-            with open(os.path.join(outputDir2, board_filename), "w") as fout2:
-                fout2.write(stdout)
-        else:
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
-
-        if not commit1 == board_filename:
-            gitDateTime1 = ["git", "show", "-s", '--format="%ci"', artifact1]
-
-        if not commit2 == board_filename:
-            gitDateTime2 = ["git", "show", "-s", '--format="%ci"', artifact2]
-
-        if not commit1 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, gitDateTime1)
-            dateTime1 = stdout
-            date1, time1, UTC = dateTime1.split(" ")
-            time1 = date1 + " " + time1
+                scm.write_revision_cache(
+                    settings.output_dir, artifact1, generic_scm.PCB_CACHE, "git",
+                    repo_path, artifact1, board_subpath, time1,
+                )
         else:
             artifact1 = board_filename
+            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             time1 = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(modTimesinceEpoc))
 
         if not commit2 == board_filename:
-            stdout, stderr = settings.run_cmd(repo_path, gitDateTime2)
-            dateTime2 = stdout
-            date2, time2, UTC = dateTime2.split(" ")
-            time2 = date2 + " " + time2
+            if cache2 is not None:
+                time2 = cache2["datetime"]
+            else:
+                gitArtifact2 = ["git", "show", artifact2 + ":" + board_subpath]
+                stdout, stderr = settings.run_cmd(repo_path, gitArtifact2)
+                with open(os.path.join(outputDir2, board_filename), "w") as fout2:
+                    fout2.write(stdout)
+
+                gitDateTime2 = ["git", "show", "-s", '--format="%ci"', artifact2]
+                stdout, stderr = settings.run_cmd(repo_path, gitDateTime2)
+                date2, time2, UTC = stdout.split(" ")
+                time2 = date2 + " " + time2
+
+                scm.write_revision_cache(
+                    settings.output_dir, artifact2, generic_scm.PCB_CACHE, "git",
+                    repo_path, artifact2, board_subpath, time2,
+                )
         else:
             artifact2 = board_filename
+            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             time2 = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(modTimesinceEpoc))
 
@@ -195,7 +206,16 @@ class scm(generic_scm):
         if kicad_project_dir == ".":
             prj_path = ""
 
-        if (not commit1 == page_filename) and (not commit2 == page_filename):
+        cache1 = scm.read_revision_cache(
+            settings.output_dir, artifact1, generic_scm.SCH_CACHE, "git",
+            repo_path, artifact1, kicad_project_dir, page_filename,
+        )
+        cache2 = scm.read_revision_cache(
+            settings.output_dir, artifact2, generic_scm.SCH_CACHE, "git",
+            repo_path, artifact2, kicad_project_dir, page_filename,
+        )
+
+        if (cache1 is None or cache2 is None) and (not commit1 == page_filename) and (not commit2 == page_filename):
             cmd = ["git", "diff", "--name-only", artifact1, artifact2, "."]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
@@ -217,8 +237,19 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, artifact1, commit1 == page_filename, page_filename)
-        scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, artifact2, commit2 == page_filename, page_filename)
+        if cache1 is None:
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, artifact1, commit1 == page_filename, page_filename)
+            scm.write_revision_cache(
+                settings.output_dir, artifact1, generic_scm.SCH_CACHE, "git",
+                repo_path, artifact1, kicad_project_dir, None,
+            )
+
+        if cache2 is None:
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, artifact2, commit2 == page_filename, page_filename)
+            scm.write_revision_cache(
+                settings.output_dir, artifact2, generic_scm.SCH_CACHE, "git",
+                repo_path, artifact2, kicad_project_dir, None,
+            )
 
     @staticmethod
     def get_artefacts(repo_path, kicad_project_dir, board_file):

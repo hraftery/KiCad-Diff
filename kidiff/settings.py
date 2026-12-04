@@ -21,11 +21,15 @@ global pcb_plot_prog
 global output_dir
 global web_dir
 global live_assets
+global no_cache
 
 verbose = 0
 
 # Serve assets and re-render pages from kidiff/assets/ while a webserver runs.
 live_assets = False
+
+# Fetch commit files again even when their output folders already hold them.
+no_cache = False
 
 gitProg = "git"
 fossilProg = "fossil"

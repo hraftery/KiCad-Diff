@@ -1,9 +1,98 @@
+import json
 import os
 import sys
 import settings
 
 
+# Each revision folder gets one manifest per extraction stage, written only
+# after the stage finished, so a half-written folder is never treated as cached.
+CACHE_MANIFEST_TEMPLATE = ".kidiff-{}-cache.json"
+
+
 class scm:
+
+    # The extraction stages that keep their own manifest in a revision folder.
+    PCB_CACHE = "pcb"
+    SCH_CACHE = "sch"
+
+    @staticmethod
+    def revision_dir(output_dir, artifact):
+        """Returns the output folder that holds one revision's files."""
+
+        return os.path.join(output_dir, artifact)
+
+    @staticmethod
+    def cache_manifest_path(output_dir, artifact, kind):
+        return os.path.join(
+            scm.revision_dir(output_dir, artifact),
+            CACHE_MANIFEST_TEMPLATE.format(kind),
+        )
+
+    @staticmethod
+    def read_revision_cache(output_dir, artifact, kind, scm_name, repo_path, revision, project_path, required_file):
+        """Returns a revision's cache manifest when its folder can be reused.
+
+        A folder is reused when --no-cache was not passed, it holds a manifest
+        from an earlier extraction of the same repository/revision/path, and
+        the extracted file the caller is about to read is still there. Returns
+        None whenever the files must be fetched again.
+        """
+
+        if settings.no_cache or artifact == "local":
+            return None
+
+        manifest_path = scm.cache_manifest_path(output_dir, artifact, kind)
+
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as handle:
+                manifest = json.load(handle)
+        except (OSError, ValueError):
+            return None
+
+        expected = {
+            "scm": scm_name,
+            "repo": os.path.realpath(repo_path),
+            "revision": revision,
+            "path": project_path,
+        }
+
+        for key, value in expected.items():
+            if manifest.get(key) != value:
+                return None
+
+        if "datetime" not in manifest:
+            return None
+
+        if not os.path.exists(
+            os.path.join(scm.revision_dir(output_dir, artifact), required_file)
+        ):
+            return None
+
+        if settings.verbose > 0:
+            print("Using cached {} files for {}".format(kind, artifact))
+
+        return manifest
+
+    @staticmethod
+    def write_revision_cache(output_dir, artifact, kind, scm_name, repo_path, revision, project_path, datetime_text):
+        """Records a finished extraction so later runs can skip re-fetching it."""
+
+        if artifact == "local":
+            return
+
+        directory = scm.revision_dir(output_dir, artifact)
+        os.makedirs(directory, exist_ok=True)
+
+        manifest = {
+            "scm": scm_name,
+            "repo": os.path.realpath(repo_path),
+            "revision": revision,
+            "path": project_path,
+            "datetime": datetime_text,
+        }
+
+        with open(scm.cache_manifest_path(output_dir, artifact, kind), "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, indent=2, sort_keys=True)
 
     @staticmethod
     def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2):
