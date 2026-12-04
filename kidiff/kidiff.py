@@ -1063,11 +1063,13 @@ if __name__ == "__main__":
             print("The file {} seems not to be a Kicad PCB".format(args.kicad_pcb))
             exit(1)
 
-    project_scms = get_project_scms(kicad_project_path)
-
     if args.scm:
+        # An explicit SCM needs no detection, and detection itself runs SCM
+        # commands (e.g. svn log) that may need the network.
+        project_scms = []
         scm_name = args.scm.lower()
     else:
+        project_scms = get_project_scms(kicad_project_path)
         scm_name = project_scms[0]
     scm = generic.scm()
     if scm_name == "fossil":
@@ -1116,9 +1118,20 @@ if __name__ == "__main__":
     if options:
         print("           Options:", ", ".join(options))
 
-    scm_artifacts = scm.get_artefacts(repo_path, kicad_project_dir, board_filename)
+    # The commit list is only needed to print it or to pick from it. With both
+    # hashes on the command line, skip the SCM query so an offline run can use
+    # the cached revision folders without contacting the server.
+    needs_artifacts = (
+        args.list_commits
+        or args.commit1_hash is None
+        or args.commit2_hash is None
+    )
 
-    if args.verbose >= 1 or args.list_commits:
+    scm_artifacts = []
+    if needs_artifacts:
+        scm_artifacts = scm.get_artefacts(repo_path, kicad_project_dir, board_filename)
+
+    if args.list_commits or (args.verbose >= 1 and scm_artifacts):
         print("")
         print("COMMITS LIST")
         for artifact in scm_artifacts:

@@ -55,6 +55,18 @@ class bcolors:
 
 def run_cmd(exec_path: str, cmd: List[str]) -> Tuple[str, str]:
 
+    stdout, stderr, _ret = run_cmd_status(exec_path, cmd)
+
+    return stdout, stderr
+
+
+def run_cmd_status(exec_path: str, cmd: List[str]) -> Tuple[str, str, int]:
+    """Run a command like run_cmd, also returning its exit code.
+
+    Callers that parse structured output need the exit code so they can report
+    a failed call instead of choking on a half-written payload.
+    """
+
     if verbose > 1:
         print("")
         print(bcolors.WARNING + "Path:", exec_path + bcolors.ENDC)
@@ -78,6 +90,11 @@ def run_cmd(exec_path: str, cmd: List[str]) -> Tuple[str, str]:
 
     if verbose > 2:
         print(bcolors.FAIL + stderr + bcolors.ENDC)
+    elif ret != 0 and stderr.strip():
+        # A failing command (e.g. an unreachable svn server) explains itself on
+        # stderr. Show that even without -v, otherwise only the caller's
+        # downstream exception is visible.
+        print(bcolors.FAIL + stderr.strip() + bcolors.ENDC, file=sys.stderr)
 
     if verbose > 1:
         if ret == 0:
@@ -86,4 +103,4 @@ def run_cmd(exec_path: str, cmd: List[str]) -> Tuple[str, str]:
             print(bcolors.FAIL + "Code:", str(ret) + bcolors.ENDC)
 
 
-    return stdout.strip("\n "), stderr
+    return stdout.strip("\n "), stderr, ret

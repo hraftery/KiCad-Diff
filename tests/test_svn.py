@@ -41,6 +41,7 @@ def svn_project(tmp_path):
     (project_path / "sub" / "deep").mkdir()
     (project_path / "sub" / "deep" / "deep.kicad_sch").write_text("deep schematic")
     (project_path / "another.kicad_sch").write_text("another schematic")
+    (project_path / "board.kicad_pcb").write_text("board two")
 
     run_svn("svn", "add", "--non-interactive", str(project_path / "sub" / "deep"))
     run_svn("svn", "add", "--non-interactive", str(project_path / "another.kicad_sch"))
@@ -72,3 +73,66 @@ def test_get_sch_files_with_and_without_revision(svn_project):
         "top.kicad_sch",
     ]
     assert local_files == revision_two_files
+
+
+def test_revision_folders_are_reused(svn_project, tmp_path):
+    """Cached SVN folders are reused unless --no-cache is set."""
+
+    import settings
+
+    previous_output = getattr(settings, "output_dir", None)
+    previous_no_cache = settings.no_cache
+
+    out = tmp_path / "out"
+    out.mkdir()
+    settings.output_dir = str(out)
+    settings.no_cache = False
+
+    board = "board.kicad_pcb"
+    page = "top.kicad_sch"
+    board_path = str(svn_project / "project" / board)
+    page_path = str(svn_project / "project" / page)
+
+    try:
+        first = scm.get_boards(board_path, str(svn_project), "project", board, "1", "2")
+        scm.get_pages(page_path, str(svn_project), "project", page, "1", "2")
+
+        rev1_dir = out / "1"
+        assert (rev1_dir / board).read_text() == "board"
+        assert (rev1_dir / page).read_text() == "top schematic"
+
+        (rev1_dir / board).write_text("cached board")
+        (rev1_dir / page).write_text("cached sheet")
+
+        second = scm.get_boards(board_path, str(svn_project), "project", board, "1", "2")
+        scm.get_pages(page_path, str(svn_project), "project", page, "1", "2")
+
+        assert (rev1_dir / board).read_text() == "cached board"
+        assert (rev1_dir / page).read_text() == "cached sheet"
+        assert second == first
+
+        settings.no_cache = True
+        scm.get_boards(board_path, str(svn_project), "project", board, "1", "2")
+        scm.get_pages(page_path, str(svn_project), "project", page, "1", "2")
+
+        assert (rev1_dir / board).read_text() == "board"
+        assert (rev1_dir / page).read_text() == "top schematic"
+    finally:
+        settings.output_dir = previous_output
+        settings.no_cache = previous_no_cache
+
+
+def test_get_artefacts_reports_failed_svn_log(svn_project, tmp_path, capsys):
+    """An unreachable repository is reported, not turned into a ParseError."""
+
+    shutil.move(str(tmp_path / "repo"), str(tmp_path / "repo-gone"))
+
+    with pytest.raises(SystemExit) as exit_info:
+        scm.get_artefacts(str(svn_project), "project", "board.kicad_pcb")
+
+    assert exit_info.value.code == 1
+
+    captured = capsys.readouterr()
+    assert "Could not read the SVN log" in captured.out
+    # The svn error itself is visible without verbose mode.
+    assert "svn:" in captured.err
