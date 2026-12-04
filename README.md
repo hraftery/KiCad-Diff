@@ -157,5 +157,5 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 
 ```bash
 pytest # (~4 s, no KiCad/Playwright required)
-pytest --slow # (~37 s, end to end tests, skipped if KiCad/Playwright can't be found)
+pytest --slow # (~50 s, end to end tests, skipped if KiCad/Playwright can't be found)
 ```

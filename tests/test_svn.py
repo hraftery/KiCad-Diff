@@ -16,12 +16,17 @@ def run_svn(*args):
     subprocess.run(args, check=True, capture_output=True, text=True)
 
 
-@pytest.fixture
-def svn_project(tmp_path):
-    """Create a small SVN repository with a nested KiCad project."""
+@pytest.fixture(scope="module")
+def svn_project(tmp_path_factory):
+    """Create one small SVN repository with a nested KiCad project.
 
-    repo_path = tmp_path / "repo"
-    working_copy = tmp_path / "wc"
+    Module scoped: building it runs several working-copy-writing ``svn``
+    commands, and every test only reads the working copy.
+    """
+
+    base = tmp_path_factory.mktemp("svn")
+    repo_path = base / "repo"
+    working_copy = base / "wc"
     project_path = working_copy / "project"
 
     run_svn("svnadmin", "create", str(repo_path))
@@ -48,15 +53,16 @@ def svn_project(tmp_path):
     run_svn("svn", "commit", "--non-interactive", str(working_copy), "-m", "second revision")
     run_svn("svn", "update", "--non-interactive", str(working_copy))
 
-    return working_copy
+    return working_copy, repo_path
 
 
 def test_get_sch_files_with_and_without_revision(svn_project):
     """_get_sch_files should find every .kicad_sch file for either branch."""
 
-    revision_one_files = scm._get_sch_files(str(svn_project), "project", "1")
-    revision_two_files = scm._get_sch_files(str(svn_project), "project", "2")
-    local_files = scm._get_sch_files(str(svn_project), "project")
+    working_copy, _repo = svn_project
+    revision_one_files = scm._get_sch_files(str(working_copy), "project", "1")
+    revision_two_files = scm._get_sch_files(str(working_copy), "project", "2")
+    local_files = scm._get_sch_files(str(working_copy), "project")
 
     # Note order matters. Makes test more stringent, but harder to use. Probably not
     # more useful, on balance, but will do for now.
@@ -80,6 +86,7 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
 
     import settings
 
+    working_copy, _repo = svn_project
     previous_output = getattr(settings, "output_dir", None)
     previous_no_cache = settings.no_cache
 
@@ -90,12 +97,12 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
 
     board = "board.kicad_pcb"
     page = "top.kicad_sch"
-    board_path = str(svn_project / "project" / board)
-    page_path = str(svn_project / "project" / page)
+    board_path = str(working_copy / "project" / board)
+    page_path = str(working_copy / "project" / page)
 
     try:
-        first = scm.get_boards(board_path, str(svn_project), "project", board, "1", "2")
-        scm.get_pages(page_path, str(svn_project), "project", page, "1", "2")
+        first = scm.get_boards(board_path, str(working_copy), "project", board, "1", "2")
+        scm.get_pages(page_path, str(working_copy), "project", page, "1", "2")
 
         rev1_dir = out / "1"
         assert (rev1_dir / board).read_text() == "board"
@@ -104,16 +111,16 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
         (rev1_dir / board).write_text("cached board")
         (rev1_dir / page).write_text("cached sheet")
 
-        second = scm.get_boards(board_path, str(svn_project), "project", board, "1", "2")
-        scm.get_pages(page_path, str(svn_project), "project", page, "1", "2")
+        second = scm.get_boards(board_path, str(working_copy), "project", board, "1", "2")
+        scm.get_pages(page_path, str(working_copy), "project", page, "1", "2")
 
         assert (rev1_dir / board).read_text() == "cached board"
         assert (rev1_dir / page).read_text() == "cached sheet"
         assert second == first
 
         settings.no_cache = True
-        scm.get_boards(board_path, str(svn_project), "project", board, "1", "2")
-        scm.get_pages(page_path, str(svn_project), "project", page, "1", "2")
+        scm.get_boards(board_path, str(working_copy), "project", board, "1", "2")
+        scm.get_pages(page_path, str(working_copy), "project", page, "1", "2")
 
         assert (rev1_dir / board).read_text() == "board"
         assert (rev1_dir / page).read_text() == "top schematic"
@@ -122,13 +129,18 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
         settings.no_cache = previous_no_cache
 
 
-def test_get_artefacts_reports_failed_svn_log(svn_project, tmp_path, capsys):
+def test_get_artefacts_reports_failed_svn_log(svn_project, capsys):
     """An unreachable repository is reported, not turned into a ParseError."""
 
-    shutil.move(str(tmp_path / "repo"), str(tmp_path / "repo-gone"))
+    working_copy, repo_path = svn_project
+    moved_repo = repo_path.with_name("repo-gone")
 
-    with pytest.raises(SystemExit) as exit_info:
-        scm.get_artefacts(str(svn_project), "project", "board.kicad_pcb")
+    shutil.move(str(repo_path), str(moved_repo))
+    try:
+        with pytest.raises(SystemExit) as exit_info:
+            scm.get_artefacts(str(working_copy), "project", "board.kicad_pcb")
+    finally:
+        shutil.move(str(moved_repo), str(repo_path))
 
     assert exit_info.value.code == 1
 
