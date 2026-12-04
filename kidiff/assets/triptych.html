@@ -30,24 +30,41 @@
                 <g>
                     <svg id="compo1">
                         <defs>
-                        <filter id="f1">
+                        <!-- The overlay is a 50/50 average of two opaque tinted
+                             layers: each feColorMatrix maps ink amount
+                             (A - (R+G+B)/3 on premultiplied values) to a blend
+                             from the paper colour (the body background from
+                             triptych.css, here #2c3031) to the layer hue, red
+                             for f1 and cyan for f2, and f2 is stacked at half
+                             alpha. The mapping is symmetric, so unchanged areas
+                             render as neutral grey at every antialiasing
+                             coverage; the previous alpha-boost matrices turned
+                             every partially covered pixel red-shifted, which
+                             tinted whole hairline schematic pages. Opaque white
+                             shapes (pcbnew knockout fills) have zero ink and
+                             stay paper. color-interpolation-filters=sRGB makes
+                             the paper constants meaningful. If the page
+                             background colour changes, regenerate each row as
+                             paper_channel plus ink_amount times hue_channel
+                             minus paper_channel. -->
+                        <filter id="f1" color-interpolation-filters="sRGB">
                         <feColorMatrix id="c1" type="matrix"
-                        values="1   0   0   0   0
-                        0   1   0   1   0
-                        0   0   1   1   0
-                        0   0   0   1   0" />
+                        values="-0.2758 -0.2758 -0.2758 0.8275 0.1725
+                        0.0627   0.0627   0.0627 -0.1882 0.1882
+                        0.0641   0.0641   0.0641 -0.1922 0.1922
+                        0        0        0      0      1" />
                         </filter>
                         </defs>
                         <image x="0" y="0" height="100%" width="100%" filter="url(#f1)" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('compo1');"/>
                     </svg>
                     <svg id="compo2">
                         <defs>
-                        <filter id="f2">
+                        <filter id="f2" color-interpolation-filters="sRGB">
                         <feColorMatrix id="c2" type="matrix"
-                        values="1   0   0   1   0
-                        0   1   0   0   0
-                        0   0   1   0   0
-                        0   0   0  .5   0" />
+                        values="0.0575   0.0575   0.0575 -0.1725 0.1725
+                        -0.2706 -0.2706 -0.2706 0.8118  0.1882
+                        -0.2693 -0.2693 -0.2693 0.8078  0.1922
+                        0        0        0      0       0.5" />
                         </filter>
                         </defs>
                         <image x="0" y="0" height="100%" width="100%" filter="url(#f2)" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('compo2');"/>

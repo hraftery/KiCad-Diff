@@ -223,14 +223,14 @@ a:hover {
 }
 
 .tbr td {
-    color:#ba312d;
+    color:#5eb6c4;
     padding: 10px;
     font: 12px arial,sans-serif;
     padding-bottom: 5px;
 }
 
 .tbl td {
-    color: #5eb6c4;
+    color: #ba312d;
     padding: 10px;
     font: 12px arial, sans-serif;
     padding-bottom: 5px;
@@ -238,7 +238,7 @@ a:hover {
 
 .tbr th {
     text-align: left;
-    background: #832320;
+    background: #44808aa8;
     padding: 10px;
     font: 12px arial, sans-serif;
     font-weight: bold;
@@ -247,7 +247,7 @@ a:hover {
 
 .tbl th {
     text-align: left;
-    background: #44808aa8;
+    background: #832320;
     padding: 10px;
     font: 12px arial, sans-serif;
     font-weight: bold;
