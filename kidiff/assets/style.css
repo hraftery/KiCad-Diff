@@ -174,14 +174,7 @@ a:hover {
     gap: 12px;
     align-items: start;
 
-    /* Break out of the body's 45cm column so ultra-wide screens keep adding
-       columns instead of widening the tiles. */
-    width: 100vw;
-    position: relative;
-    left: 50%;
-    margin-left: -50vw;
-    padding: 0 0.5em;
-    box-sizing: border-box;
+    padding: 12px 6px;
 }
 
 .responsivefull {

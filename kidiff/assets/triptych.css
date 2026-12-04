@@ -416,7 +416,16 @@ div.responsive {
     background: rgba(110, 110, 110, 0.35);
 }
 
-.region-rail-segment:focus-visible {
+/* Bootstrap paints a focus ring on button:focus, and Chromium can treat a
+   click as :focus-visible too, so a clicked segment would keep its ring. The
+   highlight is a press affordance only: show it while the mouse is down
+   (:active) and leave no ring on the retained focus. :active is declared
+   after :focus so it wins while both match. */
+.region-rail-segment:focus {
+    outline: none;
+}
+
+.region-rail-segment:active {
     outline: 1px solid #5eb6c4;
 }
 
