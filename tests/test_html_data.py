@@ -7,15 +7,21 @@ def write_template(path, text):
         file.write(text)
 
 
-def _matrix_rows(template, filter_id):
-    """The feColorMatrix values of a filter as rows of floats."""
+def _matrix_rows(template, element_id):
+    """The feColorMatrix values of a filter or matrix id, as rows of floats."""
 
     match = re.search(
-        r'<filter id="%s"[^>]*>\s*<feColorMatrix[^>]*values="([^"]+)"' % filter_id,
+        r'<filter id="%s"[^>]*>\s*<feColorMatrix[^>]*values="([^"]+)"' % element_id,
         template,
         re.S,
     )
-    assert match, "filter {} not found in the triptych template".format(filter_id)
+    if not match:
+        match = re.search(
+            r'<feColorMatrix id="%s"[^>]*values="([^"]+)"' % element_id,
+            template,
+            re.S,
+        )
+    assert match, "matrix {} not found in the triptych template".format(element_id)
 
     return [
         [float(value) for value in row.split()]
@@ -64,100 +70,115 @@ def _paper_colour():
     return tuple(int(hex_value[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
 
 
-def test_overlay_matrices_average_symmetric_ink_tints():
-    """The diff overlay is a 50/50 average of two opaque ink tints.
+def _table_header_colour(selector):
+    """Return a table header's RGB colour; its CSS alpha is separate."""
 
-    f1/f2 map ink amount (A - (R+G+B)/3 on premultiplied values) to a
-    blend from the page paper colour (the body background in
-    triptych.css) to red / cyan, and f2 is stacked at half alpha. The
-    symmetric mapping keeps unchanged areas neutral grey at every
-    antialiasing coverage: the previous alpha-boost matrices turned
-    every partially covered pixel red-shifted, which tinted whole
-    hairline schematic pages. Opaque white shapes (pcbnew knockout
-    fills) have zero ink and stay paper.
+    with open(html_data.script_path + "/triptych.css") as css:
+        match = re.search(
+            r"{}\s*\{{[^}}]*?background:\s*#([0-9a-fA-F]{{6}})".format(selector),
+            css.read(),
+        )
+    assert match, "{} background colour not found in triptych.css".format(selector)
+    hex_value = match.group(1)
+    return tuple(int(hex_value[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def _overlay_colour(matrix, ink1, ink2):
+    """Apply the f-diff matrix to packed (ink1, ink2, shared) ink."""
+
+    shared = min(ink1, ink2)
+    return _apply(matrix, (ink1, ink2, shared, 1.0))
+
+
+def test_overlay_keeps_grey_midpoint_at_header_extremes():
+    """One-sided overlay ink uses the table-header hues; shared ink stays grey.
+
+    The header hues are not complements, so averaging them shifts unchanged
+    ink off neutral grey. f1/f2 therefore only encode ink into separate
+    channels, and f-diff maps one-sided ink to the header hues and equal
+    ink onto the paper-to-grey line (grey is 0.5, the previous midpoint).
     """
 
     template = html_data.triptych_html
     f1 = _matrix_rows(template, "f1")
     f2 = _matrix_rows(template, "f2")
+    diff = _matrix_rows(template, "c-diff")
     paper = _paper_colour()
+    red_header = _table_header_colour(r"\.tbl\s+th")
+    cyan_header = _table_header_colour(r"\.tbr\s+th")
+    grey = (0.5, 0.5, 0.5)
 
-    # The paper constants in the offset columns are sRGB values; in the
-    # linearRGB filter default they would mean a different colour.
-    for filter_id in ("f1", "f2"):
+    for filter_id in ("f1", "f2", "f-diff"):
         assert 'color-interpolation-filters="sRGB"' in _filter_tag(template, filter_id), \
             _filter_tag(template, filter_id)
+    assert 'id="compo2" style="mix-blend-mode: lighten"' in template
 
     black = (0.0, 0.0, 0.0, 1.0)
     white = (1.0, 1.0, 1.0, 1.0)
     empty = (0.0, 0.0, 0.0, 0.0)
 
-    # f1: black ink to red; empty or white to the opaque paper colour.
+    # Ink is split across channels so the two revisions can be recovered
+    # after lighten-blending. White and empty carry no ink.
     assert _close(_apply(f1, black), [1.0, 0.0, 0.0, 1.0]), _apply(f1, black)
-    assert _close(_apply(f1, white)[:3], paper), _apply(f1, white)
-    assert _close(_apply(f1, empty)[:3], paper), _apply(f1, empty)
-    assert f1[3] == [0.0, 0.0, 0.0, 0.0, 1.0], f1[3]
+    assert _close(_apply(f2, black), [0.0, 1.0, 0.0, 1.0]), _apply(f2, black)
+    assert _close(_apply(f1, white)[:3], [0.0, 0.0, 0.0]), _apply(f1, white)
+    assert _close(_apply(f1, empty)[:3], [0.0, 0.0, 0.0]), _apply(f1, empty)
 
-    # f2: black ink to cyan, same paper, a uniform half-alpha veil.
-    assert _close(_apply(f2, black), [0.0, 1.0, 1.0, 0.5]), _apply(f2, black)
-    assert _close(_apply(f2, white)[:3], paper), _apply(f2, white)
-    assert _close(_apply(f2, empty)[:3], paper), _apply(f2, empty)
-    assert f2[3] == [0.0, 0.0, 0.0, 0.0, 0.5], f2[3]
+    # The matrix is the CSS colours, not a second copy of the constants:
+    # (ink1, ink2, shared) -> paper + ink1*(red-paper) + ink2*(cyan-paper)
+    # + shared*(grey-red-cyan+paper).
+    expected = []
+    for channel in range(3):
+        shared_delta = grey[channel] - red_header[channel] - cyan_header[channel] + paper[channel]
+        expected.append([
+            red_header[channel] - paper[channel],
+            cyan_header[channel] - paper[channel],
+            shared_delta,
+            0.0,
+            paper[channel],
+        ])
+    expected.append([0.0, 0.0, 0.0, 0.0, 1.0])
+    for actual_row, expected_row in zip(diff, expected):
+        assert _close(actual_row, expected_row), (actual_row, expected_row)
 
-    # Unchanged black ink at partial coverage (antialiased hairlines)
-    # must stay neutral: the 50/50 composite may not exceed the paper's
-    # own chroma, and it fades to exactly the paper colour at zero
-    # coverage. The old matrices were ~0.13/1.0 red-shifted here.
+    assert _close(_overlay_colour(diff, 1.0, 0.0)[:3], red_header)
+    assert _close(_overlay_colour(diff, 0.0, 1.0)[:3], cyan_header)
+    assert _close(_overlay_colour(diff, 0.0, 0.0)[:3], paper)
+
+    # Equal ink, including partial hairline coverage, stays neutral grey.
     for coverage in (0.25, 0.5, 0.75, 1.0):
-        bottom = _apply(f1, (0.0, 0.0, 0.0, coverage))
-        top = _apply(f2, (0.0, 0.0, 0.0, coverage))
-        composited = [top[c] * 0.5 + bottom[c] * (1.0 - 0.5) for c in range(3)]
+        colour = _overlay_colour(diff, coverage, coverage)[:3]
+        neutral = [paper[c] + coverage * (grey[c] - paper[c]) for c in range(3)]
+        assert _close(colour, neutral), (coverage, colour, neutral)
+        spread = max(colour) - min(colour)
         tol = (max(paper) - min(paper)) * (1.0 - coverage) + 1e-3
-        spread = max(composited) - min(composited)
-        assert spread <= tol, (coverage, composited, spread, tol)
+        assert spread <= tol, (coverage, colour, spread, tol)
 
 
-def test_side_by_side_panes_keep_alpha_boost_tints():
-    """The side-by-side panes tint with plain alpha-boosted hues.
+def test_side_by_side_panes_use_header_coloured_invert_filters():
+    """The side-by-side panes invert like the tiles, in the header colours.
 
-    Unlike the overlay matrices, the side-by-side panes are standalone
-    images: each revision is tinted over the pane background at full
-    alpha with no neutrality requirement, so they keep the simple
-    alpha-boost mapping (hash1 red on the left, hash2 cyan on the
-    right) whose paper stays transparent.
+    The index tiles use per-layer CSS filters that start with invert. These
+    panes use that same pipeline, solved for the red and cyan table-header
+    colours, not the tile layer colours.
     """
 
     template = html_data.triptych_html
-    f3 = _matrix_rows(template, "f3")
-    f4 = _matrix_rows(template, "f4")
+    left = re.search(r'<svg id="svg-img1-id"[^>]*>', template)
+    right = re.search(r'<svg id="svg-img2-id"[^>]*>', template)
+    assert left and 'class="sbs-rev1"' in left.group(0), left
+    assert right and 'class="sbs-rev2"' in right.group(0), right
+    assert "layer_class" not in left.group(0)
+    assert "layer_class" not in right.group(0)
 
-    # Alpha-boost hue tints: the hue channel gains the alpha, everything
-    # else passes through, alpha is untouched (transparent paper).
-    assert f3 == [
-        [1.0, 0.0, 0.0, 1.0, 0.0],
-        [0.0, 1.0, 0.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0, 0.0],
-    ], f3
-    assert f4 == [
-        [1.0, 0.0, 0.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 1.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0, 0.0],
-    ], f4
+    with open(html_data.script_path + "/triptych.css") as css:
+        stylesheet = css.read()
+    for class_name in ("sbs-rev1", "sbs-rev2"):
+        rule = re.search(r"\.%s\s*\{[^}]*filter:\s*([^;]+);" % class_name, stylesheet)
+        assert rule and rule.group(1).strip().startswith("invert("), rule
 
-    # The left image (hash1) is tinted red, the right one (hash2) cyan.
-    left = re.search(r'hash1_image">(.*?)<image[^>]*filter="url\(#(\w+)\)"', template, re.S)
-    right = re.search(r'hash2_image">(.*?)<image[^>]*filter="url\(#(\w+)\)"', template, re.S)
-    assert left and left.group(2) == "f3", left
-    assert right and right.group(2) == "f4", right
-
-    # The side-by-side svgs must not carry layer_class: the style.css
-    # per-layer filter chains would run after the feColorMatrix and
-    # re-colourize the red/cyan result (grey for schematics, layer colours
-    # for boards). The index tiles keep layer_class for their colours.
-    assert not re.search(r'<svg id="svg-img[12]-id"[^>]*class=', template), \
-        "side-by-side svgs must not carry a layer_class filter"
+    side_by_side = template.split('id="sbs-container"', 1)[1]
+    assert 'filter="url(#' not in side_by_side
 
 
 def test_reload_templates_rebinds_on_change(tmp_path):

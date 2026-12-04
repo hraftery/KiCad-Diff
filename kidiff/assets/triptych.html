@@ -27,48 +27,79 @@
     <div id="compo-container" style="width: 100%; height: 600px; position: relative;">
         <div style="position: absolute; width: 100%; height: inherit;">
             <svg id="svg-compo-diff" xmlns="http://www.w3.org/2000/svg" style="display: inline; width: inherit; min-width: inherit; max-width: inherit; height: inherit; min-height: inherit; max-height: inherit;" version="1.1">
-                <g>
-                    <svg id="compo1">
-                        <defs>
-                        <!-- The overlay is a 50/50 average of two opaque tinted
-                             layers: each feColorMatrix maps ink amount
-                             (A - (R+G+B)/3 on premultiplied values) to a blend
-                             from the paper colour (the body background from
-                             triptych.css, here #2c3031) to the layer hue, red
-                             for f1 and cyan for f2, and f2 is stacked at half
-                             alpha. The mapping is symmetric, so unchanged areas
-                             render as neutral grey at every antialiasing
-                             coverage; the previous alpha-boost matrices turned
-                             every partially covered pixel red-shifted, which
-                             tinted whole hairline schematic pages. Opaque white
-                             shapes (pcbnew knockout fills) have zero ink and
-                             stay paper. color-interpolation-filters=sRGB makes
-                             the paper constants meaningful. If the page
-                             background colour changes, regenerate each row as
-                             paper_channel plus ink_amount times hue_channel
-                             minus paper_channel. -->
-                        <filter id="f1" color-interpolation-filters="sRGB">
-                        <feColorMatrix id="c1" type="matrix"
-                        values="-0.2758 -0.2758 -0.2758 0.8275 0.1725
-                        0.0627   0.0627   0.0627 -0.1882 0.1882
-                        0.0641   0.0641   0.0641 -0.1922 0.1922
-                        0        0        0      0      1" />
-                        </filter>
-                        </defs>
+                <!-- f1/f2 only encode ink (A - (R+G+B)/3) into separate
+                     channels. compo2 lighten-blends so the group holds
+                     (ink1, ink2). f-diff then paints one-sided ink with the
+                     table-header hues and shared ink with neutral grey.
+                     Averaging the header hues themselves would tint that
+                     midpoint, because those hues are not complements. -->
+                <g filter="url(#f-diff)">
+                    <defs>
+                    <filter id="f1" color-interpolation-filters="sRGB">
+                    <feColorMatrix id="c1" type="matrix"
+                    values="-0.333333 -0.333333 -0.333333 1 0
+                    0         0         0         0 0
+                    0         0         0         0 0
+                    0         0         0         0 1" />
+                    </filter>
+                    <filter id="f2" color-interpolation-filters="sRGB">
+                    <feColorMatrix id="c2" type="matrix"
+                    values="0         0         0         0 0
+                    -0.333333 -0.333333 -0.333333 1 0
+                    0         0         0         0 0
+                    0         0         0         0 1" />
+                    </filter>
+                    <!-- SourceGraphic is (ink1, ink2, 0). Shared ink is
+                         min(ink1, ink2); the final matrix maps
+                         (ink1, ink2, shared) to
+                         paper + ink1*(red-paper) + ink2*(cyan-paper)
+                         + shared*(grey-red-cyan+paper), with grey at 0.5.
+                         One-sided ink reaches the .tbl/.tbr header hues;
+                         equal ink stays on the paper-to-grey line. -->
+                    <filter id="f-diff" color-interpolation-filters="sRGB">
+                    <feColorMatrix in="SourceGraphic" result="ink1" type="matrix"
+                    values="1 0 0 0 0
+                    1 0 0 0 0
+                    1 0 0 0 0
+                    0 0 0 0 1" />
+                    <feColorMatrix in="SourceGraphic" result="ink2" type="matrix"
+                    values="0 1 0 0 0
+                    0 1 0 0 0
+                    0 1 0 0 0
+                    0 0 0 0 1" />
+                    <feBlend in="ink1" in2="ink2" mode="darken" result="shared" />
+                    <feColorMatrix in="ink1" result="ink1r" type="matrix"
+                    values="1 0 0 0 0
+                    0 0 0 0 0
+                    0 0 0 0 0
+                    0 0 0 0 1" />
+                    <feColorMatrix in="ink2" result="ink2g" type="matrix"
+                    values="0 0 0 0 0
+                    0 1 0 0 0
+                    0 0 0 0 0
+                    0 0 0 0 1" />
+                    <feColorMatrix in="shared" result="sharedb" type="matrix"
+                    values="0 0 0 0 0
+                    0 0 0 0 0
+                    0 0 1 0 0
+                    0 0 0 0 1" />
+                    <feComposite in="ink1r" in2="ink2g" operator="arithmetic"
+                    k1="0" k2="1" k3="1" k4="0" result="packed12" />
+                    <feComposite in="packed12" in2="sharedb" operator="arithmetic"
+                    k1="0" k2="1" k3="1" k4="0" result="packed" />
+                    <feColorMatrix id="c-diff" in="packed" type="matrix"
+                    values="0.6314  0.2431 -0.5471 0 0.1725
+                    0.0275  0.5961 -0.3118 0 0.1882
+                    0.0039  0.6549 -0.3510 0 0.1922
+                    0       0       0      0 1" />
+                    </filter>
+                    </defs>
+                    <g id="compo1">
                         <image x="0" y="0" height="100%" width="100%" filter="url(#f1)" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('compo1');"/>
-                    </svg>
-                    <svg id="compo2">
-                        <defs>
-                        <filter id="f2" color-interpolation-filters="sRGB">
-                        <feColorMatrix id="c2" type="matrix"
-                        values="0.0575   0.0575   0.0575 -0.1725 0.1725
-                        -0.2706 -0.2706 -0.2706 0.8118  0.1882
-                        -0.2693 -0.2693 -0.2693 0.8078  0.1922
-                        0        0        0      0       0.5" />
-                        </filter>
-                        </defs>
+                    </g>
+                    <g id="compo2" style="mix-blend-mode: lighten">
                         <image x="0" y="0" height="100%" width="100%" filter="url(#f2)" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('compo2');"/>
-                    </svg>
+                    </g>
                 </g>
             </svg>
         </div>
@@ -103,28 +134,17 @@
         </div>
     </div>
     <div id="sbs-container" style="position:relative; width: 100%; background-color: #222; text-align: center; display: flex;">
-        <!-- The side-by-side panes are tinted red/cyan by the feColorMatrix
-             filters on their images (f3/f4). They deliberately carry no
-             layer_class: the style.css per-layer filter chains would run
-             after the matrix and re-colourize the result. The index tiles
-             keep layer_class for their per-layer colours. -->
+        <!-- Same invert-based CSS recoloring as the index tiles, but aimed
+             at the red/cyan table-header colours (.sbs-rev1 / .sbs-rev2)
+             rather than the per-layer tile colours. -->
         <div id="image1-container" style="border: 1px solid #555; width: 50%; height: 300px">
             <div style="background: rgba(255, 0, 0, 0.0); z-index: 10; position: absolute; padding-left: 10px" class="subtitle">{hash1}</div>
             <div style="width: 100%; height: 300px">
-                <svg id="svg-img1-id" xmlns="http://www.w3.org/2000/svg"
+                <svg id="svg-img1-id" class="sbs-rev1" xmlns="http://www.w3.org/2000/svg"
                     style="display: inline; width: 100%; min-width: 100%; max-width: 100%; height: 100%; min-height: 100%; max-height: 100%;"
                     version="1.1">
                     <svg id="hash1_image">
-                        <defs>
-                        <filter id="f3">
-                        <feColorMatrix id="c3" type="matrix"
-                        values="1   0   0   1   0
-                        0   1   0   0   0
-                        0   0   1   0   0
-                        0   0   0   1   0" />
-                        </filter>
-                        </defs>
-                        <image x="0" y="0" height="100%" width="100%" filter="url(#f3)" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img1-id');"/>
+                        <image x="0" y="0" height="100%" width="100%" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img1-id');"/>
                     </svg>
                 </svg>
             </div>
@@ -132,20 +152,11 @@
         <div id="image2-container" style="border: 1px solid #555; width: 50%; height: 300px">
             <div style="background: rgba(255, 0, 0, 0.0); z-index: 10; position: absolute; padding-left: 10px" class="subtitle">{hash2}</div>
             <div style="width: 100%; height: 300px">
-                <svg id="svg-img2-id" xmlns="http://www.w3.org/2000/svg" style="display: inline; width: 100%; min-width: 100%; max-width: 100%;
+                <svg id="svg-img2-id" class="sbs-rev2" xmlns="http://www.w3.org/2000/svg" style="display: inline; width: 100%; min-width: 100%; max-width: 100%;
                     height: 100%; min-height: 100%; max-height: 100%;"
                     version="1.1">
                     <svg id="hash2_image">
-                        <defs>
-                        <filter id="f4">
-                        <feColorMatrix id="c4" type="matrix"
-                        values="1   0   0   0   0
-                        0   1   0   1   0
-                        0   0   1   1   0
-                        0   0   0   1   0" />
-                        </filter>
-                        </defs>
-                        <image x="0" y="0" height="100%" width="100%" filter="url(#f4)" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img2-id');"/>
+                        <image x="0" y="0" height="100%" width="100%" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img2-id');"/>
                     </svg>
                 </svg>
             </div>

@@ -205,11 +205,11 @@ a:hover {
 }
 
 .red {
-    background: #832320;
+    background: #cd3732;
 }
 
 .green {
-    background: #44808aa8;
+    background: #6ac8d8;
 }
 
 .added {
@@ -238,7 +238,7 @@ a:hover {
 
 .tbr th {
     text-align: left;
-    background: #44808aa8;
+    background: #6ac8d8;
     padding: 10px;
     font: 12px arial, sans-serif;
     font-weight: bold;
@@ -247,7 +247,7 @@ a:hover {
 
 .tbl th {
     text-align: left;
-    background: #832320;
+    background: #cd3732;
     padding: 10px;
     font: 12px arial, sans-serif;
     font-weight: bold;
