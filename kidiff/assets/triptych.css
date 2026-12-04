@@ -391,7 +391,7 @@ div.responsive {
     border: 1px solid #555;
     background: rgba(70, 67, 67, 0.185);
     color: #ddd;
-    font: 11px arial, sans-serif;
+    font: 13px arial, sans-serif;
     cursor: pointer;
     writing-mode: vertical-rl;
     transform: rotate(180deg);
@@ -415,13 +415,13 @@ div.responsive {
 }
 
 /* The rail shows from 540px viewports; the body reserves the rail's room
-   symmetrically on both margins (max() keeps the 45cm body centred on
-   screens wide enough for it). Below 540px the rail hides and the body
-   keeps its original centring. */
+   on the left margins (max() keeps the 45cm body centred on screens wide
+   enough for it). On the right, there's already a 16px html margin so that
+   will do. */
 @media only screen and (min-width: 540px) {
     body {
-        margin-left: max(40px, calc((100% - 45cm) / 2));
-        margin-right: max(40px, calc((100% - 45cm) / 2));
+        margin-left: max(34px, calc((100% - 45cm) / 2));
+        margin-right: 0px;
     }
 
     .region-rail {
