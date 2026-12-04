@@ -159,7 +159,7 @@ _RAIL_GEOMETRY = """
 def _assert_geometry(geometry, tolerance=1.5):
     """Segments must divide the rail proportionally to the regions."""
 
-    assert geometry["labels"] == ["Visual", "Side-by-side", "Table"], \
+    assert geometry["labels"] == ["Overlay", "Side-by-side", "Table"], \
         geometry["labels"]
 
     for i, (expected, actual) in enumerate(zip(geometry["expected"], geometry["actual"])):

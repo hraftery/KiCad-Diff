@@ -647,7 +647,7 @@ function install_wheel_input(svg, pan_zoom_object)
 // --- Region rail -----------------------------------------------------------
 //
 // A narrow fixed column on the left that labels the page's three regions
-// (Visual, Side-by-side, Table) with one segment per region, sized
+// (Overlay, Side-by-side, Table) with one segment per region, sized
 // proportionally to how much page height the region occupies, plus a thumb
 // showing which part of the page is currently on screen — a scrollbar for
 // the whole page. Clicking a segment smooth-scrolls to that region.
@@ -660,7 +660,7 @@ function install_wheel_input(svg, pan_zoom_object)
 // bottom.
 
 var REGION_RAIL_REGIONS = [
-    {id: "compo-container", label: "Visual"},
+    {id: "compo-container", label: "Overlay"},
     {id: "sbs-container", label: "Side-by-side"},
     {selector: ".tabbed", label: "Table"}
 ];
@@ -795,7 +795,7 @@ window.onkeydown = function(e)
         document.location.href = next_page; // this variable is in the html
     }
 
-    if (keysDown.h || keysDown.H || e.which === 32) {
+    if (keysDown.h || keysDown.H || e.key === ' ') {
         keysDown = {};
         document.location.href = homepage;
     }
@@ -810,7 +810,7 @@ window.onkeydown = function(e)
         pan_zoom_hash2.center();
     }
 
-    if (keysDown.ArrowUp || event.key === ']')
+    if (keysDown.ArrowUp || e.key === ']')
     {
         keysDown = {};
 
@@ -825,7 +825,7 @@ window.onkeydown = function(e)
         tabs[new_index].checked = true;
     }
 
-    if (keysDown.ArrowDown || event.key === '[')
+    if (keysDown.ArrowDown || e.key === '[')
     {
         keysDown = {};
 

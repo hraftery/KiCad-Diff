@@ -100,7 +100,6 @@ def render_diff_tabs(tabs, items1, items2, match):
 
     clearfix = """
         <div class='clearfix'></div>
-        <div style='padding:6px;'></div>
     """
 
     checked = "checked='checked'"

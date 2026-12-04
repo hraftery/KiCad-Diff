@@ -27,7 +27,7 @@ table {
     display: flex;
     flex-wrap: wrap;
     width: 100%;
-    padding: 0 6px;
+    padding: 20px 0px 6px 0px;
 }
 
 .tabbed>input {
@@ -64,6 +64,7 @@ table {
     border-bottom: none;
     border-top-left-radius: 4px;
     border-top-right-radius: 4px;
+    margin-bottom: 0;
     box-shadow: none;
     background: rgb(50, 50, 50);
     cursor: pointer;
@@ -75,7 +76,7 @@ table {
     z-index: 1;
     box-sizing: border-box;
     width: 100%;
-    padding: 0.25em 0.75em;
+    padding: 6px;
     border: 1px solid #555;
     box-shadow: none;
     background: rgba(70, 67, 67, 0.185);
@@ -365,7 +366,7 @@ th, td {
 }
 
 div.responsive {
-    padding: 0 6px;
+    padding: 0 3px;
     float: left;
     width: 49.99%;
 }
