@@ -15,7 +15,7 @@ var FIT_MARGIN = 0.98;
 // Shared by the three svg-pan-zoom configs and the pinch-zoom branch of
 // install_wheel_input() below, so pinch zoom and the +/- buttons step by
 // the same factor.
-var ZOOM_SCALE_SENSITIVITY = 0.1;
+var ZOOM_SCALE_SENSITIVITY = 0.2;
 
 function valid_rect(rect)
 {
@@ -506,6 +506,9 @@ function broadcast_pane_view(source_index)
 // gestures are told apart heuristically:
 //
 // - Trackpad pinch: wheel events with ctrlKey set (macOS and Windows).
+// - Shift+scroll: an explicit zoom request; browsers may swap the vertical
+//   wheel delta onto the horizontal axis when shift is held, so the dominant
+//   axis is used.
 // - Mouse wheel notch: an integer pixel delta of a full notch (>= 100 px in
 //   Chrome on Windows and macOS); deltas reported in lines or pages
 //   (deltaMode 1/2, Firefox) always come from a wheel.
@@ -521,8 +524,8 @@ function broadcast_pane_view(source_index)
 // running gesture a large integer only zooms when it repeats the previous
 // notch size; a changing magnitude is a flick and pans. A wheel notch that
 // arrives right after a pan is therefore swallowed rather than trapping the
-// whole spin in pan mode. Both readings stay usable, and ctrl+wheel always
-// zooms.
+// whole spin in pan mode. Both readings stay usable, and ctrl+wheel and
+// shift+wheel always zoom.
 //
 // The zoom branch mirrors svg-pan-zoom 3.6.1's handleMouseWheel delta maths
 // (the deltaMode=0 wheelDelta adjustment and the log/divider smoothing), so
@@ -587,22 +590,27 @@ function install_wheel_input(svg, pan_zoom_object)
     svg.addEventListener("wheel", function(evt) {
         evt.preventDefault();
 
-        var zoom = evt.ctrlKey || wheel_event_is_notch(evt, wheel_gesture);
+        var zoom = evt.ctrlKey || evt.shiftKey
+            || wheel_event_is_notch(evt, wheel_gesture);
 
         wheel_gesture.time = Date.now();
         wheel_gesture.mode = zoom ? "zoom" : "pan";
         wheel_gesture.delta_y = evt.deltaY;
 
         if (zoom) {
-            // Trackpad pinch or mouse wheel notch: zoom at the cursor point.
+            // Trackpad pinch, shift+scroll or mouse wheel notch: zoom at the
+            // cursor point. Shift+scroll may arrive on the horizontal axis,
+            // so use whichever axis carries the motion.
             var time_delta = Date.now() - last_zoom_time;
             last_zoom_time = Date.now();
 
-            var delta = evt.deltaY || 1;
+            var axis_delta = evt.deltaY !== 0 ? evt.deltaY : evt.deltaX;
+            var wheel_delta = evt.deltaY !== 0 ? evt.wheelDelta : evt.wheelDeltaX;
+            var delta = axis_delta || 1;
             var divider = 3 + Math.max(0, 30 - time_delta);
 
-            if ("deltaMode" in evt && evt.deltaMode === 0 && evt.wheelDelta) {
-                delta = evt.deltaY === 0 ? 0 : Math.abs(evt.wheelDelta) / evt.deltaY;
+            if ("deltaMode" in evt && evt.deltaMode === 0 && wheel_delta) {
+                delta = axis_delta === 0 ? 0 : Math.abs(wheel_delta) / axis_delta;
             }
 
             delta = (-0.3 < delta && delta < 0.3)

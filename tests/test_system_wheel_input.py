@@ -5,6 +5,8 @@ Browsers do not say which device produced a ``wheel`` event, so
 heuristically:
 
 - trackpad pinch: ``ctrlKey`` wheel events (macOS and Windows),
+- shift+scroll: an explicit zoom request, including deltas that browsers
+  move onto the horizontal axis,
 - mouse wheel notch: an integer pixel delta of >= 100 px, or deltas in
   lines/pages (``deltaMode`` 1/2), repeated or isolated,
 - trackpad two-finger scroll and Magic Mouse swipe: small, often fractional
@@ -113,7 +115,8 @@ _SYNTH_WHEEL = """
     svg.dispatchEvent(new WheelEvent('wheel', {
         deltaX: args.deltaX,
         deltaY: args.deltaY,
-        ctrlKey: args.ctrlKey,
+        ctrlKey: args.ctrlKey || false,
+        shiftKey: args.shiftKey || false,
         clientX: rect.x + rect.width / 2,
         clientY: rect.y + rect.height / 2,
         bubbles: true,
@@ -309,6 +312,35 @@ def test_two_finger_scroll_pans_and_wheel_notch_and_pinch_zoom(
         wheel_page.wait_for_function(
             "() => Math.abs(pan_zoom_hash1.getSizes().realZoom - {}) > {}".format(
                 hash1_before, hash1_before * 0.001
+            ),
+            timeout=15000,
+        )
+
+        # --- shift+scroll zooms even for small fractional deltas -----------
+        # Without shift this event would be a two-finger pan.
+        before = wheel_page.evaluate(_PANE_STATE, "diff")
+        wheel_page.evaluate(_SYNTH_WHEEL, {
+            "id": "svg-compo-diff", "deltaX": 0, "deltaY": 4.5,
+            "ctrlKey": False, "shiftKey": True
+        })
+        wheel_page.wait_for_function(
+            "() => Math.abs(pan_zoom_diff.getSizes().realZoom - {}) > {}".format(
+                before["realZoom"], before["realZoom"] * 0.001
+            ),
+            timeout=15000,
+        )
+
+        # --- shift+scroll can arrive on the horizontal axis ----------------
+        # Browsers may swap the vertical wheel delta onto deltaX while shift
+        # is held; the zoom branch still has to see the motion.
+        before = wheel_page.evaluate(_PANE_STATE, "diff")
+        wheel_page.evaluate(_SYNTH_WHEEL, {
+            "id": "svg-compo-diff", "deltaX": 120, "deltaY": 0,
+            "ctrlKey": False, "shiftKey": True
+        })
+        wheel_page.wait_for_function(
+            "() => Math.abs(pan_zoom_diff.getSizes().realZoom - {}) > {}".format(
+                before["realZoom"], before["realZoom"] * 0.001
             ),
             timeout=15000,
         )
