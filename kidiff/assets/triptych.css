@@ -260,11 +260,12 @@ a:hover {
 }
 
 .red {
-    background: #961818;
+    background: #cd3732;
 }
 
 .green {
     background: #6ac8d8;
+    color: #000;
 }
 
 .added {

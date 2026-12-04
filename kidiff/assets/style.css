@@ -210,6 +210,7 @@ a:hover {
 
 .green {
     background: #6ac8d8;
+    color: #000;
 }
 
 .added {
@@ -230,7 +231,7 @@ a:hover {
 }
 
 .tbl td {
-    color: #ba312d;
+    color: #ed5752;
     padding: 10px;
     font: 12px arial, sans-serif;
     padding-bottom: 5px;

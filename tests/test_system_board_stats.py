@@ -92,7 +92,7 @@ def expected_stats(board_path):
 
 
 def stat_values(index_html):
-    """Pull the green (revision 1) stat values out of the rendered page."""
+    """Pull the red (revision 1) stat values out of the rendered page."""
 
     values = {}
 
@@ -106,7 +106,7 @@ def stat_values(index_html):
     ):
         pattern = (
             r'<div class="versions">' + re.escape(label) + r"</div>\s*</td>\s*"
-            r'<td[^>]*>\s*<div class="versions green">([^<]*)</div>'
+            r'<td[^>]*>\s*<div class="versions red">([^<]*)</div>'
         )
         match = re.search(pattern, index_html)
 
@@ -132,7 +132,8 @@ def test_board_stats_match_the_board_file(stats_repo, tmp_path):
 
     # Hard-coded expectations from how the fixture was generated (see
     # tests/fixtures/stats): v1 has 1 footprint, 2 tracks, 1 silkscreen line,
-    # no zones. The green column is revision 1 (the older commit).
+    # no zones. The red column is revision 1 (the older commit), matching the
+    # triptych diff table's left-hand colour.
     expected = {
         "thickness": 1.6,
         "modules": 1,

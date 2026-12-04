@@ -155,6 +155,47 @@ def test_overlay_keeps_grey_midpoint_at_header_extremes():
         assert spread <= tol, (coverage, colour, spread, tol)
 
 
+def test_index_summary_table_uses_the_diff_table_colours():
+    """The index's top table paints revision 1 with the triptych's left colour.
+
+    The triptych diff table puts revision 1 on the left (.tbl, red) and
+    revision 2 on the right (.tbr, cyan), so the index summary table must not
+    swap them: a revision keeps one colour across the report. The cyan side
+    also needs the dark text the triptych header uses, or the light grey
+    would sit unreadably on it.
+    """
+
+    # Every stat cell is tagged with its revision's class: fields 1 -> red,
+    # fields 2 -> green (the cyan pair).
+    cells = re.findall(
+        r'<div class="versions ([^"]+)">\{(\w+)\}</div>', html_data.index_header
+    )
+    assert len(cells) == 18, cells
+
+    for class_name, field in cells:
+        expected = "red" if field.endswith("1") else "green"
+        assert class_name == expected, (field, class_name)
+
+    def rule(path, selector, prop):
+        with open(html_data.script_path + "/" + path) as css:
+            match = re.search(
+                r"{}\s*\{{[^}}]*?{}:\s*([^;]+);".format(selector, prop), css.read()
+            )
+        assert match, (path, selector, prop)
+        return match.group(1).strip().lower()
+
+    # The summary colours are the diff table's header colours.
+    assert rule("style.css", r"\.red", "background") == rule(
+        "triptych.css", r"\.tbl\s+th", "background"
+    )
+    assert rule("style.css", r"\.green", "background") == rule(
+        "triptych.css", r"\.tbr\s+th", "background"
+    )
+    assert rule("style.css", r"\.green", "color") == rule(
+        "triptych.css", r"\.tbr\s+th", "color"
+    )
+
+
 def test_side_by_side_panes_use_header_coloured_invert_filters():
     """The side-by-side panes invert like the tiles, in the header colours.
 
