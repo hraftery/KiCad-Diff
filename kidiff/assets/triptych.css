@@ -311,6 +311,20 @@ a:hover {
     padding-bottom: 5px;
 }
 
+/* Library identifiers such as "Capacitor_SMD:C_1206_3216Metric" are one
+   unbreakable token. Under the default auto table layout that token becomes
+   the table's minimum content width, so the whole table could not shrink
+   into its half-page column: it overflowed and painted over the other
+   revision's table. "anywhere" is the only wrap value that also lowers the
+   min-content width; text still wraps at spaces first, so only identifiers
+   that would otherwise overflow a cell break mid-token. */
+.tbl td,
+.tbl th,
+.tbr td,
+.tbr th {
+    overflow-wrap: anywhere;
+}
+
 .F_Cu      { filter: invert(9%)  sepia(62%) saturate(7115%) hue-rotate(359deg) brightness(85%)  contrast(110%); }   /* #840000*/
 .In1_Cu    { filter: invert(82%) sepia(23%) saturate(5502%) hue-rotate(15deg)  brightness(95%)  contrast(102%); }   /* #c2c200*/
 .In2_Cu    { filter: invert(26%) sepia(82%) saturate(7438%) hue-rotate(293deg) brightness(87%)  contrast(117%); }   /* #c200c2*/
