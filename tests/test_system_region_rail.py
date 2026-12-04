@@ -188,13 +188,23 @@ def test_region_rail_indicates_scroll_position(git_repo, rail_page, page_errors,
         rail = rail_page.locator("#region-rail")
         assert rail.is_visible(), "rail must show on a >=540px viewport"
 
-        # The body margins must be symmetric: the rail's reserved space on
-        # the left is matched on the right.
-        margins = rail_page.evaluate(
-            "() => { const s = getComputedStyle(document.body);"
-            " return [s.marginLeft, s.marginRight]; }"
+        # The rail is centred in the gutter between the viewport edge and the
+        # body. That symmetry now comes from stacked margins (the html margin
+        # plus the body's left margin) and the rail's own offset and width, so
+        # compare the rendered boxes rather than the body's computed margins.
+        gaps = rail_page.evaluate(
+            """() => {
+                const rail = document.getElementById('region-rail')
+                    .getBoundingClientRect();
+                const body = document.body.getBoundingClientRect();
+                return {
+                    left: rail.left,
+                    right: body.left - rail.right,
+                };
+            }"""
         )
-        assert margins[0] == margins[1], margins
+        assert gaps["left"] == pytest.approx(gaps["right"], abs=0.5), gaps
+        assert gaps["left"] > 0, gaps
         assert rail_page.evaluate(
             "() => document.getElementById('region-rail').offsetWidth"
         ) == 30, "the rail must be 30px wide"
