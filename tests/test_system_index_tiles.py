@@ -202,3 +202,28 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
         assert "Title" in index_html and "Company" in index_html
         assert "2001-02-03" in index_html and "2001-02-04" in index_html
         assert "first layout" in index_html and "second layout" in index_html
+
+        # Equal configuration entries are marked " (=)", changed ones are not.
+        assert "Title (=)" in index_html
+        assert "Company (=)" in index_html
+        assert "Paper (=)" in index_html
+        assert "Stackup (\u00b5m) (=)" in index_html
+        assert "Revision (=)" not in index_html
+        assert "Comment 1 (=)" not in index_html
+
+        # The left summary gets the same marker: modules, nets, tracks and
+        # zones match between the fixtures, while the added circle changes
+        # the drawing count. Match whole cells so a layer caption such as
+        # "User_Drawings (=)" cannot satisfy the assertion.
+        def summary_label(name):
+            match = re.search(
+                r"<td>(" + re.escape(name) + r"(?: \(=\))?)</td>", index_html
+            )
+            return match.group(1) if match else None
+
+        assert summary_label("Modules") == "Modules (=)"
+        assert summary_label("Nets") == "Nets (=)"
+        assert summary_label("Tracks") == "Tracks (=)"
+        assert summary_label("Zones") == "Zones (=)"
+        assert summary_label("Drawings") == "Drawings"
+        assert summary_label("Version") == "Version"

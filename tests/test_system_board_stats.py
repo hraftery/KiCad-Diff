@@ -106,7 +106,7 @@ def stat_values(index_html):
         ("Zones", "zones"),
     ):
         pattern = (
-            r"<td>" + re.escape(label) + r"</td>\s*"
+            r"<td>" + re.escape(label) + r"(?: \(=\))?</td>\s*"
             r'<td class="red">([^<]*)</td>\s*'
             r'<td class="green">'
         )

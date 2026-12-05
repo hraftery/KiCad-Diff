@@ -570,10 +570,29 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
 
     date1, time1, date2, time2 = commit_datetimes.replace('"', "").split(" ")
 
+    def label(name, value1, value2):
+        return name + equality_marker(value1, value2)
+
     return {
         "board_title": board1_info.get("title"),
         "board_company": board1_info.get("company"),
         "board_basename": os.path.splitext(board_filename)[0],
+        "version_label": label("Version", output_dir1, output_dir2),
+        "date_label": label("Date", date1, date2),
+        "time_label": label("Time", time1, time2),
+        "modules_label": label(
+            "Modules", board1_info.get("modules"), board2_info.get("modules")
+        ),
+        "drawings_label": label(
+            "Drawings", board1_info.get("drawings"), board2_info.get("drawings")
+        ),
+        "nets_label": label("Nets", board1_info.get("nets"), board2_info.get("nets")),
+        "tracks_label": label(
+            "Tracks", board1_info.get("tracks"), board2_info.get("tracks")
+        ),
+        "zones_label": label(
+            "Zones", board1_info.get("zones"), board2_info.get("zones")
+        ),
         "date1": date1,
         "date2": date2,
         "time1": time1,
@@ -595,6 +614,12 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
     }
 
 
+def equality_marker(value1, value2):
+    """Return `` (=)`` when two summary values match, else an empty string."""
+
+    return " (=)" if value1 == value2 else ""
+
+
 def render_index_header(values):
     return custom_page.index_header.format(**values)
 
@@ -603,12 +628,16 @@ def render_page_layout_panel(rows):
     """Return the page-layout table shown to the right of the board summary.
 
     Every field present in either revision is listed so the panel describes
-    the sheet configuration, not only the lines that changed.
+    the sheet configuration, not only the lines that changed. A field whose
+    values match in both revisions keeps its row but is labelled " (=)",
+    matching the per-layer tile captions and diff-tab labels.
     """
 
     table_rows = []
 
     for label, value1, value2 in rows:
+        label += equality_marker(value1, value2)
+
         table_rows.append(
             "<tr><td>{}</td><td class=\"red\">{}</td><td class=\"green\">{}</td></tr>\n".format(
                 html.escape(label),

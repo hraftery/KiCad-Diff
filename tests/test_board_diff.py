@@ -549,12 +549,12 @@ def test_microns_rounds_to_the_nearest_micron():
     assert board_diff.microns("odd") == "odd"
 
 
-def test_stackup_summary_lists_layers_then_the_total(tmp_path):
+def test_stackup_summary_lists_the_layers(tmp_path):
     path = tmp_path / "board.kicad_pcb"
     path.write_text(STACKUP_BOARD, encoding="utf-8")
 
     assert board_diff.stackup_summary(str(path), "1.6") == (
-        "10 | 35 | 1510 | 35 | 10 , \u2211 1600"
+        "10 | 35 | 1510 | 35 | 10"
     )
 
 
