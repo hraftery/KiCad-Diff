@@ -7,51 +7,67 @@ from scms.svn import scm
 
 
 pytestmark = pytest.mark.skipif(
-    shutil.which("svn") is None or shutil.which("svnadmin") is None,
+    any(shutil.which(tool) is None for tool in ("svn", "svnadmin", "svnmucc")),
     reason="SVN tools are not installed",
 )
 
 
-def run_svn(*args):
-    subprocess.run(args, check=True, capture_output=True, text=True)
+def run_svn(*args, cwd=None):
+    subprocess.run(args, check=True, capture_output=True, text=True, cwd=cwd)
 
 
 @pytest.fixture(scope="module")
 def svn_project(tmp_path_factory):
     """Create one small SVN repository with a nested KiCad project.
 
-    Module scoped: building it runs several working-copy-writing ``svn``
-    commands, and every test only reads the working copy.
+    Module scoped because the tests only read the working copy. The revisions
+    are committed with ``svnmucc`` straight to the repository URL, which skips
+    the working copy until the final checkout: on this machine each ``svn``
+    command that writes a working copy idles for about a second.
     """
 
     base = tmp_path_factory.mktemp("svn")
     repo_path = base / "repo"
     working_copy = base / "wc"
-    project_path = working_copy / "project"
+    stage = base / "stage"
+    url = repo_path.as_uri()
 
     run_svn("svnadmin", "create", str(repo_path))
-    run_svn("svn", "checkout", "--non-interactive", repo_path.as_uri(), str(working_copy))
 
-    (project_path / "sub").mkdir(parents=True)
-    (project_path / "top.kicad_sch").write_text("top schematic")
-    (project_path / "board.kicad_pcb").write_text("board")
+    (stage / "sub").mkdir(parents=True)
+    (stage / "top.kicad_sch").write_text("top schematic")
+    (stage / "board.kicad_pcb").write_text("board")
     # Subsheets can be anywhere. We handle same dir, and sub dirs.
-    (project_path / "sub-sheet.kicad_sch").write_text("sub schematic")
-    (project_path / "sub" / "sub-dir-sheet.kicad_sch").write_text("nested schematic")
-    (project_path / "sub" / "notes.txt").write_text("not a schematic")
+    (stage / "sub-sheet.kicad_sch").write_text("sub schematic")
+    (stage / "sub" / "sub-dir-sheet.kicad_sch").write_text("nested schematic")
+    (stage / "sub" / "notes.txt").write_text("not a schematic")
 
-    run_svn("svn", "add", "--non-interactive", str(project_path))
-    run_svn("svn", "commit", "--non-interactive", str(working_copy), "-m", "first revision")
+    run_svn(
+        "svnmucc", "--non-interactive", "-U", url, "-m", "first revision",
+        "mkdir", "project",
+        "mkdir", "project/sub",
+        "put", "top.kicad_sch", "project/top.kicad_sch",
+        "put", "board.kicad_pcb", "project/board.kicad_pcb",
+        "put", "sub-sheet.kicad_sch", "project/sub-sheet.kicad_sch",
+        "put", "sub/sub-dir-sheet.kicad_sch", "project/sub/sub-dir-sheet.kicad_sch",
+        "put", "sub/notes.txt", "project/sub/notes.txt",
+        cwd=stage,
+    )
 
-    (project_path / "sub" / "deep").mkdir()
-    (project_path / "sub" / "deep" / "deep.kicad_sch").write_text("deep schematic")
-    (project_path / "another.kicad_sch").write_text("another schematic")
-    (project_path / "board.kicad_pcb").write_text("board two")
+    (stage / "deep.kicad_sch").write_text("deep schematic")
+    (stage / "another.kicad_sch").write_text("another schematic")
+    (stage / "board.kicad_pcb").write_text("board two")
 
-    run_svn("svn", "add", "--non-interactive", str(project_path / "sub" / "deep"))
-    run_svn("svn", "add", "--non-interactive", str(project_path / "another.kicad_sch"))
-    run_svn("svn", "commit", "--non-interactive", str(working_copy), "-m", "second revision")
-    run_svn("svn", "update", "--non-interactive", str(working_copy))
+    run_svn(
+        "svnmucc", "--non-interactive", "-U", url, "-m", "second revision",
+        "put", "board.kicad_pcb", "project/board.kicad_pcb",
+        "mkdir", "project/sub/deep",
+        "put", "deep.kicad_sch", "project/sub/deep/deep.kicad_sch",
+        "put", "another.kicad_sch", "project/another.kicad_sch",
+        cwd=stage,
+    )
+
+    run_svn("svn", "checkout", "--non-interactive", url, str(working_copy))
 
     return working_copy, repo_path
 
