@@ -7,6 +7,13 @@
 		(legacy_teardrops no)
 	)
 	(paper "A4")
+	(title_block
+		(title "System test board")
+		(date "2001-02-03")
+		(rev "1")
+		(company "Test company")
+		(comment 1 "first layout")
+	)
 	(layers
 		(0 "F.Cu" signal)
 		(2 "B.Cu" signal)

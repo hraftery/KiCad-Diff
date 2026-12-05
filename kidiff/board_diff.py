@@ -8,7 +8,7 @@ import math
 
 import sexpr
 
-from diff_tabs import render_diff_tabs
+from diff_tabs import has_changes, render_diff_tabs
 
 
 DIFF_TABS = [
@@ -351,6 +351,103 @@ def parse_board_items(board_path):
         _collect_items(node, items)
 
     return items, layer_names
+
+
+PAGE_LAYOUT_LABELS = {
+    "title": "Title",
+    "date": "Date",
+    "rev": "Revision",
+    "company": "Company",
+}
+
+
+def parse_page_layout(board_path):
+    """Return the drawing-sheet metadata of a .kicad_pcb file.
+
+    Only fields that appear in the page title block, plus the paper size, are
+    collected. These describe the drawing sheet rather than any plotted layer,
+    so a change to them must not mark every layer tile as changed.
+    """
+
+    with open(board_path, encoding="utf-8", errors="replace") as handle:
+        text = handle.read()
+
+    root = sexpr.parse(sexpr.tokenize(text))
+    board = root[0] if root else []
+    values = {}
+
+    title_block = sexpr.child(board, "title_block")
+
+    if title_block is not None:
+        for field, label in PAGE_LAYOUT_LABELS.items():
+            node = sexpr.child(title_block, field)
+            if node is not None:
+                values[label] = sexpr.atom(node, 0)
+
+        for child in title_block[1:]:
+            if not (isinstance(child, list) and child and child[0] == "comment"):
+                continue
+
+            index = sexpr.atom(child, 0)
+            label = "Comment {}".format(index) if index else "Comment"
+            values[label] = sexpr.atom(child, 1)
+
+    paper = sexpr.child(board, "paper")
+
+    if paper is not None:
+        values["Paper"] = " ".join(sexpr.atoms(paper))
+
+    return values
+
+
+def page_layout_rows(board1_path, board2_path):
+    """Return [(label, old_value, new_value)] for every page-layout field.
+
+    Fields present in either revision are returned in file order; a field
+    absent from one revision is shown as an empty string. Rows that are empty
+    in both revisions are skipped. Geometry is deliberately excluded: layer
+    changes are diffed per layer.
+    """
+
+    values1 = parse_page_layout(board1_path)
+    values2 = parse_page_layout(board2_path)
+
+    labels = list(values1)
+
+    for label in values2:
+        if label not in values1:
+            labels.append(label)
+
+    rows = []
+
+    for label in labels:
+        value1 = values1.get(label, "")
+        value2 = values2.get(label, "")
+
+        if not value1 and not value2:
+            continue
+
+        rows.append((label, value1, value2))
+
+    return rows
+
+
+def page_layout_diff(board1_path, board2_path):
+    """Return the page-layout rows whose values differ between revisions."""
+
+    return [
+        row for row in page_layout_rows(board1_path, board2_path)
+        if row[1] != row[2]
+    ]
+
+
+def layer_has_diff(items1, items2, canonical_layer):
+    """True when process_diff() would render at least one entry for a layer."""
+
+    return has_changes(
+        DIFF_TABS, items1, items2,
+        lambda item: _layer_matches(item[1], canonical_layer),
+    )
 
 
 def process_diff(items1, items2, canonical_layer):

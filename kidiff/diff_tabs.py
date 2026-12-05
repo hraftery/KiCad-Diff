@@ -66,6 +66,24 @@ def _bbox_of_points(points):
     return {"x": x_min, "y": y_min, "width": x_max - x_min, "height": y_max - y_min}
 
 
+def has_changes(tabs, items1, items2, match):
+    """True when at least one tab has a changed, added or removed entry.
+
+    Uses the same tab selection and key comparison as render_diff_tabs(), but
+    stops at the first difference and builds no HTML. The main page uses this
+    to decide whether a tile should be captioned as unchanged.
+    """
+
+    for label, _headers in tabs:
+        keys1 = [item[3] for item in items1 if item[0] == label and match(item)]
+        keys2 = [item[3] for item in items2 if item[0] == label and match(item)]
+
+        if keys1 != keys2:
+            return True
+
+    return False
+
+
 def render_diff_tabs(tabs, items1, items2, match):
     """Render the tabbed diff tables for one triptych page.
 

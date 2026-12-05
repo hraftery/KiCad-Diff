@@ -8,6 +8,7 @@
 import argparse
 import os
 import io
+import html
 import json
 import shutil
 import re
@@ -564,7 +565,7 @@ def html_class_from_layer_id(layer_id):
     return class_name
 
 
-def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, board2_info):
+def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, board2_info, board_filename):
     """Collect the placeholder values used by index_header.html and index_gallery_item.html."""
 
     date1, time1, date2, time2 = commit_datetimes.replace('"', "").split(" ")
@@ -572,6 +573,7 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
     return {
         "board_title": board1_info.get("title"),
         "board_company": board1_info.get("company"),
+        "board_basename": os.path.splitext(board_filename)[0],
         "date1": date1,
         "date2": date2,
         "time1": time1,
@@ -597,6 +599,27 @@ def render_index_header(values):
     return custom_page.index_header.format(**values)
 
 
+def render_page_layout_panel(rows):
+    """Return the page-layout table shown to the right of the board summary.
+
+    Every field present in either revision is listed so the panel describes
+    the sheet configuration, not only the lines that changed.
+    """
+
+    table_rows = []
+
+    for label, value1, value2 in rows:
+        table_rows.append(
+            "<tr><td>{}</td><td class=\"red\">{}</td><td class=\"green\">{}</td></tr>\n".format(
+                html.escape(label),
+                html.escape(value1),
+                html.escape(value2),
+            )
+        )
+
+    return custom_page.index_metadata.format(rows="".join(table_rows))
+
+
 def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes):
     """Write out HTML using template. Iterate through files in diff directories, generating
     thumbnails and three way view (triptych) page.
@@ -615,7 +638,26 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
 
     board_title = board1_info.get("title")
 
-    index_values = index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, board2_info)
+    page_layout_rows = board_diff.page_layout_rows(board1_path, board2_path)
+
+    # Thickness is board configuration, not a graphical layer stat, so it sits
+    # with the drawing-sheet metadata rather than in the "Board - Graphical"
+    # block. Rendering it as a page-layout row also carries it through
+    # live-assets re-renders with the rest of the configuration.
+    page_layout_rows.insert(
+        0,
+        (
+            "Thickness (mm)",
+            str(board1_info.get("thickness")),
+            str(board2_info.get("thickness")),
+        ),
+    )
+
+    index_values = index_page_values(
+        output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
+        board_filename,
+    )
+    index_values["metadata"] = render_page_layout_panel(page_layout_rows)
 
     index_html.write(render_index_header(index_values))
 
@@ -623,6 +665,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     # the current templates without re-plotting. Filled in as the loop runs.
     live_page_data = {
         "index": index_values,
+        "page_layout_rows": page_layout_rows,
         "gallery_items": [],
         "triptych": {},
     }
@@ -694,11 +737,15 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
         triptych_html_path = os.path.join(triptych_dir, triptych_html)
 
         if layer_id >= 0:
-            # All PCB layer tiles share the same .kicad_pcb source, so the
-            # board files determine whether any of them changed.
-            files_identical = file_cmp.files_equal(
-                os.path.join(settings.output_dir, output_dir1, board_filename),
-                os.path.join(settings.output_dir, output_dir2, board_filename),
+            # The whole .kicad_pcb can change (title block, setup, another
+            # layer) without changing this layer, so the caption follows this
+            # layer's parsed diff rather than the board file bytes.
+            canonical_layer = board_layer_names.get(layer_id, layer_name_orig)
+            diff_html, diff_bbox = board_diff.process_diff(
+                board1_items, board2_items, canonical_layer
+            )
+            files_identical = not board_diff.layer_has_diff(
+                board1_items, board2_items, canonical_layer
             )
         else:
             # Schematic pages diff the .kicad_sch sheet that drew the page.
@@ -710,8 +757,8 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             )
             files_identical = file_cmp.files_equal(sch_path1, sch_path2)
 
-        # A tile whose source file did not change is marked like an empty
-        # diff tab, so the main page shows where nothing happened.
+        # A tile with no diff entries is marked like an empty diff tab, so the
+        # main page shows where nothing happened.
         caption = layer_name + (" (=)" if files_identical else "")
 
         gallery_values = {
@@ -749,8 +796,6 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             }
 
             if layer_id >= 0:
-                canonical_layer = board_layer_names.get(layer_id, layer_name_orig)
-                diff_html, diff_bbox = board_diff.process_diff(board1_items, board2_items, canonical_layer)
                 processed = diff_html
             else:
                 sch_items1 = schematic_diff.parse_schematic_items(sch_path1) if sch_path1 else []
@@ -796,7 +841,10 @@ def render_live_index():
     if live_pages is None:
         return None
 
-    values = live_pages["index"]
+    values = dict(live_pages["index"])
+    values["metadata"] = render_page_layout_panel(
+        live_pages.get("page_layout_rows", [])
+    )
 
     parts = [render_index_header(values)]
 

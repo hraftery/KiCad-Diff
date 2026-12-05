@@ -11,6 +11,7 @@ templates = {
     "index_header": script_path + "/index_header.html",
     "index_gallery_item": script_path + "/index_gallery_item.html",
     "index_footer": script_path + "/index_footer.html",
+    "index_metadata": script_path + "/index_metadata.html",
     # Triptych Page(s)
     "triptych_html": script_path + "/triptych.html",
 }
@@ -21,6 +22,7 @@ template_stamps = {}
 index_header = ""
 index_gallery_item = ""
 index_footer = ""
+index_metadata = ""
 triptych_html = ""
 
 triptych_footer = '<script src="triptych.js"></script></body></html>'
@@ -40,7 +42,7 @@ def reload_templates(force=False):
     globals were rebound (i.e. this is the first load or a template changed).
     """
 
-    global index_header, index_gallery_item, index_footer, triptych_html
+    global index_header, index_gallery_item, index_footer, index_metadata, triptych_html
 
     changed = force or not template_stamps
 

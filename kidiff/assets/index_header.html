@@ -8,107 +8,69 @@
     <title>{board_title}</title>
 </head>
 <body>
-    <div class="responsivefull">
-        <table style="border: 1px solid #555; width: 100%; height: 2px;">
-            <tbody>
-                <tr>
-                    <td colspan="3" rowspan="3" style="width: 45%">
-                        <div class="title"> {board_title}</div>
-                        <div class="details"> Company: {board_company}</div>
-                    </td>
-                    <td style="width: 25%">
-                        <div class="versions">Thickness (mm)</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{thickness1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{thickness2}</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="width: 25%">
-                        <div class="versions">Modules</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{modules1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{modules2}</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="width: 25%">
-                        <div class="versions">Drawings</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{drawings1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{drawings2}</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="width: 15%">
-                        <div class="versions">Version</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{hash1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{hash2}</div>
-                    </td>
-                    <td style="width: 25%">
-                        <div class="versions">Nets</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{nets1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{nets2}</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="width: 15%">
-                        <div class="versions">Date</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{date1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{date2}</div>
-                    </td>
-                    <td style="width: 25%">
-                        <div class="versions">Tracks</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{tracks1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{tracks2}</div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="width: 15%">
-                        <div class="versions">Time</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{time1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{time2}</div>
-                    </td>
-                    <td style="width: 25%">
-                        <div class="versions">Zones</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions red">{zones1}</div>
-                    </td>
-                    <td style="width: 15%">
-                        <div class="versions green">{zones2}</div>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+    <div class="board-summary">
+        <div class="board-summary-left">
+            <table class="board-summary-table">
+                <colgroup>
+                    <col class="board-summary-label" />
+                    <col class="board-summary-value" />
+                    <col class="board-summary-value" />
+                </colgroup>
+                <tbody>
+                    <tr class="board-summary-file-row">
+                        <td colspan="3">kidiff: {board_basename}</td>
+                    </tr>
+                    <tr class="section-row">
+                        <td colspan="3">Commits</td>
+                    </tr>
+                    <tr>
+                        <td>Version</td>
+                        <td class="red">{hash1}</td>
+                        <td class="green">{hash2}</td>
+                    </tr>
+                    <tr>
+                        <td>Date</td>
+                        <td class="red">{date1}</td>
+                        <td class="green">{date2}</td>
+                    </tr>
+                    <tr>
+                        <td>Time</td>
+                        <td class="red">{time1}</td>
+                        <td class="green">{time2}</td>
+                    </tr>
+                    <tr class="section-row">
+                        <td colspan="3">Board - Graphical</td>
+                    </tr>
+                    <tr>
+                        <td>Modules</td>
+                        <td class="red">{modules1}</td>
+                        <td class="green">{modules2}</td>
+                    </tr>
+                    <tr>
+                        <td>Drawings</td>
+                        <td class="red">{drawings1}</td>
+                        <td class="green">{drawings2}</td>
+                    </tr>
+                    <tr>
+                        <td>Nets</td>
+                        <td class="red">{nets1}</td>
+                        <td class="green">{nets2}</td>
+                    </tr>
+                    <tr>
+                        <td>Tracks</td>
+                        <td class="red">{tracks1}</td>
+                        <td class="green">{tracks2}</td>
+                    </tr>
+                    <tr>
+                        <td>Zones</td>
+                        <td class="red">{zones1}</td>
+                        <td class="green">{zones2}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="board-summary-right">
+            {metadata}
+        </div>
     </div>
     <div class="gallery-grid">

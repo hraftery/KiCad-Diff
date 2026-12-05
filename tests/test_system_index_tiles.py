@@ -91,10 +91,15 @@ def _tile_captions(browser_page, tile_count):
     ]
 
 
-def _assert_captions_match_source_files(
+def _assert_captions_match_tile_diffs(
     browser_page, output_dir, rev1, rev2, board_relpath, tile_count, hrefs
 ):
-    """Each tile's caption must reflect the byte-equality of its source file."""
+    """PCB captions follow the layer diff; schematic captions follow the sheet.
+
+    The fixture changes an F.Cu line and adds an F.SilkS circle, so only those
+    two PCB tiles should lose the " (=)" marker. Schematic tiles keep the
+    source-file comparison because each plotted page is a separate sheet.
+    """
 
     filecmp = pytest.importorskip("filecmp")
     board_filename = os.path.basename(board_relpath)
@@ -103,9 +108,12 @@ def _assert_captions_match_source_files(
     rev1_dir = os.path.join(str(output_dir), rev1)
     rev2_dir = os.path.join(str(output_dir), rev2)
 
+    # KiCad layer ids 0 and 5: the fixture moves an F.Cu line and adds an
+    # F.SilkS circle. Use the ids because the plotted layer name varies with
+    # the KiCad version (F.SilkS vs F.Silkscreen).
+    changed_layer_ids = {"00", "05"}
+
     def source_path(rev_dir, triptych_stem):
-        if re.match(r"^board-\d{2}-", triptych_stem):
-            return os.path.join(rev_dir, board_filename)
         return schematic_diff.schematic_file_for_page(
             rev_dir, page_filename, triptych_stem
         )
@@ -118,15 +126,30 @@ def _assert_captions_match_source_files(
         return filecmp.cmp(a, b, shallow=False)
 
     captions = _tile_captions(browser_page, tile_count)
+    pcb_captions = []
 
     mismatches = []
     for caption, href in zip(captions, hrefs):
         stem = os.path.splitext(os.path.basename(href))[0]
-        identical = files_equal(source_path(rev1_dir, stem), source_path(rev2_dir, stem))
+        pcb_match = re.match(r"^board-(\d{2})-", stem)
+
+        if pcb_match:
+            pcb_captions.append(caption)
+            identical = pcb_match.group(1) not in changed_layer_ids
+        else:
+            identical = files_equal(
+                source_path(rev1_dir, stem), source_path(rev2_dir, stem)
+            )
+
         if (caption.endswith(" (=)")) != identical:
             mismatches.append((stem, caption, identical))
 
     assert not mismatches, mismatches
+
+    # The old whole-file check marked every PCB tile as changed whenever any
+    # layer changed. Both states must now occur on the same board.
+    assert any(caption.endswith(" (=)") for caption in pcb_captions), pcb_captions
+    assert any(not caption.endswith(" (=)") for caption in pcb_captions), pcb_captions
 
 
 def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
@@ -157,9 +180,22 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
         assert all(hrefs)
         assert len(set(hrefs)) == tile_count, hrefs
 
-        # A tile is marked " (=)" iff the source file it references is
-        # byte-identical between revisions: the board .kicad_pcb for every
-        # PCB tile, the resolved .kicad_sch for each schematic page.
-        _assert_captions_match_source_files(
+        # A PCB tile is marked " (=)" when its own parsed diff is empty, not
+        # when the whole .kicad_pcb is byte-identical. Schematic tiles keep the
+        # per-sheet source comparison.
+        _assert_captions_match_tile_diffs(
             browser_page, output_dir, rev1, rev2, board_relpath, tile_count, hrefs
         )
+
+        # The fixtures' title blocks differ. That is drawing-sheet metadata,
+        # not a layer change, so it belongs in the configuration table above
+        # the tiles.
+        index_html = browser_page.content()
+        assert "kidiff: board" in index_html
+        assert "Commits" in index_html
+        assert "Board - Graphical" in index_html
+        assert "Board - Configuration" in index_html
+        assert "Thickness (mm)" in index_html
+        assert "Title" in index_html and "Company" in index_html
+        assert "2001-02-03" in index_html and "2001-02-04" in index_html
+        assert "first layout" in index_html and "second layout" in index_html

@@ -390,3 +390,115 @@ def test_diff_bbox_covers_truncated_entries():
     # Positions from all 35 entries span x 10..44 even though only 30 rows
     # are rendered.
     assert bbox == {"x": 10, "y": 10, "width": 34, "height": 0}, bbox
+
+
+def test_layer_has_diff_follows_the_layer():
+    """A change on one layer must not mark every other layer as changed."""
+
+    items1, _ = board_diff.parse_board_items(board("system/v1/board.kicad_pcb"))
+    items2, _ = board_diff.parse_board_items(board("system/v2/board.kicad_pcb"))
+
+    # The fixture moves an F.Cu line and adds an F.SilkS circle.
+    assert board_diff.layer_has_diff(items1, items2, "F.Cu")
+    assert board_diff.layer_has_diff(items1, items2, "F.SilkS")
+    assert not board_diff.layer_has_diff(items1, items2, "B.Cu")
+
+
+PAGE_LAYOUT_BOARD = """(kicad_pcb (version 20221018) (generator pcbnew)
+  (paper "{paper}")
+  (title_block
+    (title "{title}")
+    (date "{date}")
+    (rev "{rev}")
+    (company "{company}")
+    (comment 1 "{comment}")
+  )
+  (layers
+    (0 "F.Cu" signal)
+  )
+  (gr_line (start 10 10) (end 20 10) (layer "F.Cu"))
+)
+"""
+
+
+def _page_layout_board(path, **values):
+    defaults = {
+        "paper": "A4",
+        "title": "Same title",
+        "date": "2001-02-03",
+        "rev": "1",
+        "company": "Same company",
+        "comment": "same comment",
+    }
+    defaults.update(values)
+    path.write_text(PAGE_LAYOUT_BOARD.format(**defaults), encoding="utf-8")
+    return str(path)
+
+
+def test_layer_has_diff_ignores_title_block_only_changes(tmp_path):
+    """A title-block edit is not a change to any plotted layer."""
+
+    rev1 = _page_layout_board(tmp_path / "v1.kicad_pcb")
+    rev2 = _page_layout_board(
+        tmp_path / "v2.kicad_pcb", date="2001-02-04", rev="2"
+    )
+
+    items1, _ = board_diff.parse_board_items(rev1)
+    items2, _ = board_diff.parse_board_items(rev2)
+
+    assert not board_diff.layer_has_diff(items1, items2, "F.Cu")
+    assert board_diff.page_layout_diff(rev1, rev2)
+
+
+def test_page_layout_diff_reports_changed_metadata_only(tmp_path):
+    """Only title-block/paper fields that differ are reported."""
+
+    rev1 = _page_layout_board(tmp_path / "v1.kicad_pcb")
+    rev2 = _page_layout_board(
+        tmp_path / "v2.kicad_pcb",
+        paper="A3",
+        date="2001-02-04",
+        rev="2",
+        comment="new comment",
+    )
+
+    assert board_diff.page_layout_diff(rev1, rev2) == [
+        ("Date", "2001-02-03", "2001-02-04"),
+        ("Revision", "1", "2"),
+        ("Comment 1", "same comment", "new comment"),
+        ("Paper", "A4", "A3"),
+    ]
+
+
+def test_page_layout_rows_include_unchanged_fields(tmp_path):
+    """The configuration table lists the whole sheet, not just the changes."""
+
+    rev1 = _page_layout_board(tmp_path / "v1.kicad_pcb")
+    rev2 = _page_layout_board(tmp_path / "v2.kicad_pcb", rev="2")
+
+    rows = board_diff.page_layout_rows(rev1, rev2)
+
+    assert ("Title", "Same title", "Same title") in rows
+    assert ("Company", "Same company", "Same company") in rows
+    assert ("Revision", "1", "2") in rows
+    assert ("Paper", "A4", "A4") in rows
+
+
+def test_page_layout_diff_is_empty_for_geometry_only_changes(tmp_path):
+    """Layer geometry is reported by the per-layer diff, not the sheet panel."""
+
+    rev1 = _page_layout_board(tmp_path / "v1.kicad_pcb")
+    rev2 = tmp_path / "v2.kicad_pcb"
+    rev2.write_text(
+        PAGE_LAYOUT_BOARD.format(
+            paper="A4",
+            title="Same title",
+            date="2001-02-03",
+            rev="1",
+            company="Same company",
+            comment="same comment",
+        ).replace("(end 20 10)", "(end 25 10)"),
+        encoding="utf-8",
+    )
+
+    assert board_diff.page_layout_diff(rev1, str(rev2)) == []

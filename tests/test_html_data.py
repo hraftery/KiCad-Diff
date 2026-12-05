@@ -165,12 +165,12 @@ def test_index_summary_table_uses_the_diff_table_colours():
     would sit unreadably on it.
     """
 
-    # Every stat cell is tagged with its revision's class: fields 1 -> red,
-    # fields 2 -> green (the cyan pair).
+    # Every summary value cell is tagged with its revision's class: fields
+    # 1 -> red, fields 2 -> green (the cyan pair).
     cells = re.findall(
-        r'<div class="versions ([^"]+)">\{(\w+)\}</div>', html_data.index_header
+        r'<td class="([^"]+)">\{(\w+)\}</td>', html_data.index_header
     )
-    assert len(cells) == 18, cells
+    assert len(cells) == 16, cells
 
     for class_name, field in cells:
         expected = "red" if field.endswith("1") else "green"

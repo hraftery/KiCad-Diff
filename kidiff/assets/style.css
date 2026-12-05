@@ -287,3 +287,59 @@ th, td {
     padding: 3px;
     border: 1px solid #555555;
 }
+
+/* Board summary: a narrow left column with commit info and graphical stats,
+   and a wide right column with the drawing-sheet configuration. */
+.board-summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 0 6px;
+    margin: 3px 0;
+}
+
+.board-summary-left {
+    /* A third of the old left block (which was ~45% of the table). */
+    flex: 0 0 25%;
+    min-width: 0;
+}
+
+.board-summary-right {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.board-summary-table {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.board-summary-label {
+    width: 40%;
+}
+
+.board-summary-value {
+    width: 30%;
+}
+
+.board-summary-right .board-summary-label {
+    width: 28%;
+}
+
+.board-summary-right .board-summary-value {
+    width: 36%;
+}
+
+.board-summary-file-row td {
+    padding: 5px;
+    font: 20px arial, sans-serif;
+    color: #dddddd;
+    overflow-wrap: anywhere;
+}
+
+.section-row td {
+    background: #3a3a3a;
+    color: #dddddd;
+    font: bold 12px arial, sans-serif;
+    text-align: center;
+}

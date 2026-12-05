@@ -105,8 +105,9 @@ def stat_values(index_html):
         ("Zones", "zones"),
     ):
         pattern = (
-            r'<div class="versions">' + re.escape(label) + r"</div>\s*</td>\s*"
-            r'<td[^>]*>\s*<div class="versions red">([^<]*)</div>'
+            r"<td>" + re.escape(label) + r"</td>\s*"
+            r'<td class="red">([^<]*)</td>\s*'
+            r'<td class="green">'
         )
         match = re.search(pattern, index_html)
 
@@ -127,6 +128,13 @@ def test_board_stats_match_the_board_file(stats_repo, tmp_path):
 
         with open(index_path[0], encoding="utf-8") as handle:
             index_html = handle.read()
+
+        # The summary always has its commit, graphical and configuration
+        # sections, and names the board without its extension.
+        assert "kidiff: board" in index_html
+        assert "Commits" in index_html
+        assert "Board - Graphical" in index_html
+        assert "Board - Configuration" in index_html
 
         shown = stat_values(index_html)
 
