@@ -81,7 +81,8 @@ def expected_stats(board_path):
     thickness = re.search(r"(?m)^\s*\(thickness\s+([0-9.]+)\)", text)
 
     return {
-        "thickness": float(thickness.group(1)) if thickness else None,
+        # The summary shows stackup thicknesses in microns.
+        "stackup": int(round(float(thickness.group(1)) * 1000)) if thickness else None,
         "modules": count("footprint") + count("module"),
         "drawings": count("gr_line") + count("gr_circle") + count("gr_arc")
         + count("gr_rect") + count("gr_poly") + count("gr_text"),
@@ -97,7 +98,7 @@ def stat_values(index_html):
     values = {}
 
     for label, key in (
-        ("Thickness (mm)", "thickness"),
+        ("Stackup (\u00b5m)", "stackup"),
         ("Modules", "modules"),
         ("Drawings", "drawings"),
         ("Nets", "nets"),
@@ -146,7 +147,7 @@ def test_board_stats_match_the_board_file(stats_repo, tmp_path):
     # no zones. The red column is revision 1 (the older commit), matching the
     # triptych diff table's left-hand colour.
     expected = {
-        "thickness": 1.6,
+        "stackup": 1600,
         "modules": 1,
         "drawings": 1,
         "nets": 1,
@@ -155,8 +156,11 @@ def test_board_stats_match_the_board_file(stats_repo, tmp_path):
     }
 
     for key, value in expected.items():
-        if key == "thickness":
-            assert float(shown[key]) == pytest.approx(value, abs=0.001), (key, shown)
+        if key == "stackup":
+            # The cell lists the layer thicknesses in microns then the
+            # overall value, also in microns.
+            total = shown[key].rsplit("\u2211", 1)[1].strip()
+            assert int(total) == value, (key, shown)
         else:
             assert int(shown[key]) == value, (key, shown)
 

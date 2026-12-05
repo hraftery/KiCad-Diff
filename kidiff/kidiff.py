@@ -640,16 +640,18 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
 
     page_layout_rows = board_diff.page_layout_rows(board1_path, board2_path)
 
-    # Thickness is board configuration, not a graphical layer stat, so it sits
-    # with the drawing-sheet metadata rather than in the "Board - Graphical"
-    # block. Rendering it as a page-layout row also carries it through
-    # live-assets re-renders with the rest of the configuration.
+    # The stackup is board configuration, not a graphical layer stat, so it
+    # sits with the drawing-sheet metadata rather than in the
+    # "Board - Graphical" block. Each revision lists its layer thicknesses
+    # followed by the overall board thickness, all in microns. Rendering it
+    # as a page-layout row also carries it through live-assets re-renders
+    # with the rest of the configuration.
     page_layout_rows.insert(
         0,
         (
-            "Thickness (mm)",
-            str(board1_info.get("thickness")),
-            str(board2_info.get("thickness")),
+            "Stackup (\u00b5m)",
+            board_diff.stackup_summary(board1_path, board1_info.get("thickness")),
+            board_diff.stackup_summary(board2_path, board2_info.get("thickness")),
         ),
     )
 

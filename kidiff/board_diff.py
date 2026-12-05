@@ -502,6 +502,72 @@ def parse_page_layout(board_path):
     return values
 
 
+def stackup_thicknesses(board_path):
+    """Return the declared thickness of every stackup layer, in file order.
+
+    Silkscreen, paste and any other stackup layers without a ``thickness``
+    child are skipped; copper, dielectric and solder-mask layers carry one.
+    """
+
+    with open(board_path, encoding="utf-8", errors="replace") as handle:
+        text = handle.read()
+
+    root = sexpr.parse(sexpr.tokenize(text))
+    board = root[0] if root else []
+
+    setup = sexpr.child(board, "setup")
+    if setup is None:
+        return []
+
+    stackup = sexpr.child(setup, "stackup")
+    if stackup is None:
+        return []
+
+    thicknesses = []
+
+    for node in stackup[1:]:
+        if not (isinstance(node, list) and node and node[0] == "layer"):
+            continue
+
+        thickness = sexpr.child(node, "thickness")
+        value = sexpr.atom(thickness, 0) if thickness is not None else ""
+
+        if value:
+            thicknesses.append(value)
+
+    return thicknesses
+
+
+def microns(value):
+    """Return a millimetre thickness as whole microns, rounded to nearest.
+
+    Non-numeric values are returned unchanged so an odd stackup entry still
+    shows instead of raising.
+    """
+
+    try:
+        return str(int(round(float(value) * 1000)))
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def stackup_summary(board_path, total):
+    """Return ``a | b | ... ∑ total`` for a board's stackup thicknesses.
+
+    Every thickness is shown in microns, rounded to the nearest micron.
+    ``total`` is the board's overall thickness (the old "Thickness" value).
+    Boards without a stackup still show the overall thickness.
+    """
+
+    layers = [microns(value) for value in stackup_thicknesses(board_path)]
+    total = microns(total)
+
+    if layers:
+        return "{} \u2211 {}".format(" | ".join(layers), total)
+
+    return "\u2211 {}".format(total)
+
+
 def page_layout_rows(board1_path, board2_path):
     """Return [(label, old_value, new_value)] for every page-layout field.
 

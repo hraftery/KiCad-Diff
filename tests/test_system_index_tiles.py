@@ -198,7 +198,7 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
         assert "Commits" in index_html
         assert "Board - Graphical" in index_html
         assert "Board - Configuration" in index_html
-        assert "Thickness (mm)" in index_html
+        assert "Stackup (\u00b5m)" in index_html
         assert "Title" in index_html and "Company" in index_html
         assert "2001-02-03" in index_html and "2001-02-04" in index_html
         assert "first layout" in index_html and "second layout" in index_html

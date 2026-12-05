@@ -504,6 +504,69 @@ def test_page_layout_diff_is_empty_for_geometry_only_changes(tmp_path):
     assert board_diff.page_layout_diff(rev1, str(rev2)) == []
 
 
+STACKUP_BOARD = """(kicad_pcb (version 20241229) (generator pcbnew)
+  (general (thickness 1.6))
+  (layers
+    (0 "F.Cu" signal)
+    (2 "B.Cu" signal)
+  )
+  (setup
+    (stackup
+      (layer "F.SilkS" (type "Top Silk Screen"))
+      (layer "F.Paste" (type "Top Solder Paste"))
+      (layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))
+      (layer "F.Cu" (type "copper") (thickness 0.035))
+      (layer "dielectric 1" (type "core") (thickness 1.51))
+      (layer "B.Cu" (type "copper") (thickness 0.035))
+      (layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))
+      (layer "B.Paste" (type "Bottom Solder Paste"))
+      (layer "B.SilkS" (type "Bottom Silk Screen"))
+      (copper_finish "None")
+      (dielectric_constraints no)
+    )
+  )
+)
+"""
+
+
+def test_stackup_thicknesses_skip_layers_without_one(tmp_path):
+    """Copper, dielectric and mask layers carry a thickness; silk/paste do not."""
+
+    path = tmp_path / "board.kicad_pcb"
+    path.write_text(STACKUP_BOARD, encoding="utf-8")
+
+    assert board_diff.stackup_thicknesses(str(path)) == [
+        "0.01", "0.035", "1.51", "0.035", "0.01",
+    ]
+
+
+def test_microns_rounds_to_the_nearest_micron():
+    assert board_diff.microns("0.01") == "10"
+    assert board_diff.microns("0.0354") == "35"
+    assert board_diff.microns("0.0356") == "36"
+    assert board_diff.microns(1.6) == "1600"
+    # A non-numeric entry is shown unchanged instead of raising.
+    assert board_diff.microns("odd") == "odd"
+
+
+def test_stackup_summary_lists_layers_then_the_total(tmp_path):
+    path = tmp_path / "board.kicad_pcb"
+    path.write_text(STACKUP_BOARD, encoding="utf-8")
+
+    assert board_diff.stackup_summary(str(path), "1.6") == (
+        "10 | 35 | 1510 | 35 | 10 , \u2211 1600"
+    )
+
+
+def test_stackup_summary_without_a_stackup_keeps_the_total(tmp_path):
+    """Boards with no stackup still show the overall thickness."""
+
+    rev = _page_layout_board(tmp_path / "board.kicad_pcb")
+
+    assert board_diff.stackup_thicknesses(rev) == []
+    assert board_diff.stackup_summary(rev, "1.6") == "\u2211 1600"
+
+
 POLYGON_BOARD = """(kicad_pcb (version 20241229) (generator pcbnew)
   (layers
     (0 "F.Cu" signal)
