@@ -552,7 +552,7 @@ def microns(value):
 
 
 def stackup_summary(board_path, total):
-    """Return ``a | b | ... ∑ total`` for a board's stackup thicknesses.
+    """Return ``a | b | ...`` for a board's stackup thicknesses.
 
     Every thickness is shown in microns, rounded to the nearest micron.
     ``total`` is the board's overall thickness (the old "Thickness" value).
@@ -563,8 +563,8 @@ def stackup_summary(board_path, total):
     total = microns(total)
 
     if layers:
-        return "{} \u2211 {}".format(" | ".join(layers), total)
-
+        return " | ".join(layers)
+    
     return "\u2211 {}".format(total)
 
 
