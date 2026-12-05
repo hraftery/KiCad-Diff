@@ -21,11 +21,15 @@ DIFF_TABS = [
     ("Arcs", ("Start", "End", "Angle", "Width")),
     ("Segments", ("Start", "End", "Width", "Net")),
     ("Circles", ("Centre", "End", "Width")),
+    ("Zones", ("Net", "Net name", "Layers", "Outline", "Fill")),
+    ("Polygons", ("Points", "Width", "Net")),
+    ("Images", ("Position", "Scale", "Data")),
 ]
 
 DIFF_ITEM_HEADS = {
     "footprint", "module", "pad", "property", "fp_text", "gr_text", "via",
     "gr_line", "gr_arc", "fp_arc", "arc", "gr_circle", "fp_circle", "segment",
+    "gr_rect", "gr_poly", "zone", "image",
 }
 
 
@@ -77,6 +81,39 @@ def _points_from(texts):
     """List of (x, y) tuples from a list of 'x y' strings, skipping blanks."""
 
     return [p for p in (_parse_point(text) for text in texts) if p is not None]
+
+
+def _xy_points(node):
+    """Every (x, y) tuple from ``(xy x y)`` nodes nested under ``node``."""
+
+    if not isinstance(node, list):
+        return []
+
+    points = []
+
+    if node and node[0] == "xy":
+        point = _parse_point(" ".join(sexpr.atoms(node)))
+        if point is not None:
+            points.append(point)
+
+    for part in node[1:]:
+        if isinstance(part, list):
+            points.extend(_xy_points(part))
+
+    return points
+
+
+def _zone_outline_points(node):
+    """The authored polygon of a zone, excluding filled/fill geometry."""
+
+    polygon = sexpr.child(node, "polygon")
+    return _xy_points(polygon) if polygon is not None else []
+
+
+def _points_text(points):
+    """Compact 'x,y x,y ...' text for a polygon's point list."""
+
+    return " ".join("{:g},{:g}".format(x, y) for x, y in points)
 
 
 def _footprint_placement(node):
@@ -180,6 +217,21 @@ def _positions_of(node):
             sexpr.values(node, "center", 2),
             sexpr.values(node, "end", 2),
         ])
+
+    if head == "gr_rect":
+        return _points_from([
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+        ])
+
+    if head == "gr_poly":
+        return _xy_points(node)
+
+    if head == "zone":
+        return _zone_outline_points(node)
+
+    if head == "image":
+        return _points_from([sexpr.values(node, "at", 2)])
 
     return []
 
@@ -295,6 +347,56 @@ def _board_item(node, placement=None):
             sexpr.width(node),
         )
         return ("Circles", layers, fields, fields, positions)
+
+    if head == "gr_rect":
+        fields = (
+            sexpr.values(node, "start", 2),
+            sexpr.values(node, "end", 2),
+            sexpr.width(node),
+            sexpr.values(node, "net"),
+        )
+        return ("Graphics", layers, fields, fields, positions)
+
+    if head == "gr_poly":
+        # A polygon's authored points are its identity, so the full list both
+        # fills the "Points" cell and keys the comparison. uuid/tstamp churn
+        # is ignored.
+        points = _xy_points(node)
+        points_text = _points_text(points)
+        width = sexpr.width(node)
+        net = sexpr.values(node, "net")
+        fields = (points_text, width, net)
+        key = (tuple(points), width, net)
+        return ("Polygons", layers, fields, key, positions)
+
+    if head == "zone":
+        # Zone fills are regenerated on repour, so they are deliberately not
+        # part of the key: the authored outline, net and fill flag describe
+        # the zone. Filled polygons are not recorded as positions either;
+        # they sit inside the outline that already feeds the diff bbox.
+        outline = _zone_outline_points(node)
+        net = sexpr.values(node, "net")
+        net_name = sexpr.values(node, "net_name")
+        fill = sexpr.values(node, "fill")
+        fields = (
+            net,
+            net_name,
+            ", ".join(layers),
+            _points_text(outline),
+            fill if fill else "no",
+        )
+        key = ("zone", net, net_name, tuple(layers), tuple(outline), fill)
+        return ("Zones", layers, fields, key, positions)
+
+    if head == "image":
+        position = sexpr.values(node, "at", 2)
+        scale = sexpr.values(node, "scale")
+        data = sexpr.values(node, "data")
+        # The embedded image data can be long; the cell reports its length
+        # while the key keeps the data itself so a different picture is a diff.
+        fields = (position, scale, "{} chars".format(len(data)))
+        key = (position, scale, data)
+        return ("Images", layers, fields, key, positions)
 
     return None
 

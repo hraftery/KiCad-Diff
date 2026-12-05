@@ -502,3 +502,148 @@ def test_page_layout_diff_is_empty_for_geometry_only_changes(tmp_path):
     )
 
     assert board_diff.page_layout_diff(rev1, str(rev2)) == []
+
+
+POLYGON_BOARD = """(kicad_pcb (version 20241229) (generator pcbnew)
+  (layers
+    (0 "F.Cu" signal)
+    (5 "F.SilkS" user)
+  )
+  (zone (net 1) (net_name "GND") (layers "F.Cu") (uuid "zone-{uuid}")
+    (hatch edge 0.5)
+    (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5))
+    (polygon
+      (pts (xy 10 10) (xy 30 10) (xy 30 20) (xy 10 {zone_y}))
+    )
+    (filled_polygon
+      (layer "F.Cu")
+      (pts (xy 10 10) (xy 30 10) (xy 30 20) (xy 10 {zone_y}))
+    )
+  )
+  (gr_rect
+    (start 40 10)
+    (end 50 {rect_y})
+    (stroke (width 0.25) (type solid))
+    (fill none)
+    (layer "F.SilkS")
+    (uuid "rect-{uuid}")
+  )
+  (gr_poly
+    (pts (xy 60 10) (xy 70 10) (xy 65 {poly_y}))
+    (stroke (width 0.25) (type solid))
+    (fill none)
+    (layer "F.SilkS")
+    (uuid "poly-{uuid}")
+  )
+  (image
+    (at 80 {image_y})
+    (scale 1)
+    (layer "F.Cu")
+    (uuid "image-{uuid}")
+    (data "AAAA")
+  )
+)
+"""
+
+
+def _polygon_board(path, uuid="1", zone_y=20, rect_y=20, poly_y=20, image_y=15):
+    path.write_text(
+        POLYGON_BOARD.format(
+            uuid=uuid,
+            zone_y=zone_y,
+            rect_y=rect_y,
+            poly_y=poly_y,
+            image_y=image_y,
+        ),
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+def test_zone_rect_polygon_and_image_are_parsed(tmp_path):
+    """The four remaining plotted primitives get a table row and positions."""
+
+    rev = _polygon_board(tmp_path / "board.kicad_pcb")
+    items, _ = board_diff.parse_board_items(rev)
+
+    by_tab = {}
+    for tab, layers, fields, _key, positions in items:
+        by_tab.setdefault(tab, []).append((layers, fields, positions))
+
+    zone = by_tab["Zones"][0]
+    assert zone[0] == ["F.Cu"]
+    assert zone[1][0] == "1"
+    assert zone[1][1] == "GND"
+    assert zone[1][3] == "10,10 30,10 30,20 10,20"
+    assert zone[1][4] == "yes"
+    assert zone[2] == [(10.0, 10.0), (30.0, 10.0), (30.0, 20.0), (10.0, 20.0)]
+
+    # gr_rect shares the Graphics tab with gr_line.
+    rect = by_tab["Graphics"][0]
+    assert rect[0] == ["F.SilkS"]
+    assert rect[1][:2] == ("40 10", "50 20")
+    assert rect[2] == [(40.0, 10.0), (50.0, 20.0)]
+
+    poly = by_tab["Polygons"][0]
+    assert poly[0] == ["F.SilkS"]
+    assert poly[1][0] == "60,10 70,10 65,20"
+    assert poly[2] == [(60.0, 10.0), (70.0, 10.0), (65.0, 20.0)]
+
+    image = by_tab["Images"][0]
+    assert image[0] == ["F.Cu"]
+    assert image[1] == ("80 15", "1", "4 chars")
+    assert image[2] == [(80.0, 15.0)]
+
+
+def test_new_primitives_show_in_the_diff_and_bbox(tmp_path):
+    """A changed zone/rect/poly/image appears on its layer's page with a bbox."""
+
+    rev1 = _polygon_board(tmp_path / "v1.kicad_pcb")
+    rev2 = _polygon_board(
+        tmp_path / "v2.kicad_pcb", zone_y=25, rect_y=25, poly_y=25, image_y=18
+    )
+
+    items1, _ = board_diff.parse_board_items(rev1)
+    items2, _ = board_diff.parse_board_items(rev2)
+
+    fcu_html, fcu_bbox = board_diff.process_diff(items1, items2, "F.Cu")
+    fcu_tabs = tab_sections(fcu_html)
+    assert any("10,25" in row for row in data_rows(fcu_tabs["Zones"])), fcu_tabs["Zones"]
+    assert any("80 18" in row for row in data_rows(fcu_tabs["Images"])), fcu_tabs["Images"]
+    # Zone outline (y 10..25) plus image at x=80.
+    assert fcu_bbox == {"x": 10.0, "y": 10.0, "width": 70.0, "height": 15.0}, fcu_bbox
+
+    silk_html, silk_bbox = board_diff.process_diff(items1, items2, "F.SilkS")
+    silk_tabs = tab_sections(silk_html)
+    assert any("50 25" in row for row in data_rows(silk_tabs["Graphics"])), silk_tabs["Graphics"]
+    assert any("65,25" in row for row in data_rows(silk_tabs["Polygons"])), silk_tabs["Polygons"]
+    # Rect x 40..50 and polygon x 60..70, both y 10..25.
+    assert silk_bbox == {"x": 40.0, "y": 10.0, "width": 30.0, "height": 15.0}, silk_bbox
+
+
+def test_uuid_only_changes_to_new_primitives_are_ignored(tmp_path):
+    """uuid/tstamp churn must not make a zone/rect/poly/image look changed."""
+
+    rev1 = _polygon_board(tmp_path / "v1.kicad_pcb", uuid="1")
+    rev2 = _polygon_board(tmp_path / "v2.kicad_pcb", uuid="2")
+
+    items1, _ = board_diff.parse_board_items(rev1)
+    items2, _ = board_diff.parse_board_items(rev2)
+
+    assert not board_diff.layer_has_diff(items1, items2, "F.Cu")
+    assert not board_diff.layer_has_diff(items1, items2, "F.SilkS")
+    assert board_diff.process_diff(items1, items2, "F.Cu")[1] is None
+    assert board_diff.process_diff(items1, items2, "F.SilkS")[1] is None
+
+
+def test_new_primitives_only_mark_their_own_layer(tmp_path):
+    """A zone edit must not caption every PCB layer as changed."""
+
+    rev1 = _polygon_board(tmp_path / "v1.kicad_pcb", zone_y=20)
+    rev2 = _polygon_board(tmp_path / "v2.kicad_pcb", zone_y=25)
+
+    items1, _ = board_diff.parse_board_items(rev1)
+    items2, _ = board_diff.parse_board_items(rev2)
+
+    assert board_diff.layer_has_diff(items1, items2, "F.Cu")
+    assert not board_diff.layer_has_diff(items1, items2, "F.SilkS")
