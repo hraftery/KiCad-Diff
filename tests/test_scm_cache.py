@@ -35,7 +35,11 @@ def git_head(cwd):
 
 
 def file_text(path):
-    """Read a file, ignoring the trailing newline run_cmd strips when fetching."""
+    """Read a file ignoring surrounding whitespace.
+
+    These tests check cache reuse, not byte-exact extraction (that is
+    ``tests/test_git.py::test_get_pages_preserves_exact_file_contents``).
+    """
 
     return path.read_text().strip()
 

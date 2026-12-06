@@ -73,7 +73,7 @@ class scm(generic_scm):
                 time1 = cache1["datetime"]
             else:
                 svnArtifact1 = ["svn", "cat", "-r", artifact1, board_subpath]
-                stdout, stderr = settings.run_cmd(repo_path, svnArtifact1, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, svnArtifact1)
                 with open(os.path.join(outputDir1, board_filename), "w") as fout1:
                     fout1.write(stdout)
 
@@ -100,7 +100,7 @@ class scm(generic_scm):
                 time2 = cache2["datetime"]
             else:
                 svnArtifact2 = ["svn", "cat", "-r", artifact2, board_subpath]
-                stdout, stderr = settings.run_cmd(repo_path, svnArtifact2, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, svnArtifact2)
                 with open(os.path.join(outputDir2, board_filename), "w") as fout2:
                     fout2.write(stdout)
 
@@ -166,7 +166,7 @@ class scm(generic_scm):
                 shutil.copyfile(input_path, output_path)
             else:
                 cmd = ["svn", "cat", "-r", revision, os.path.join(prj_path, filename)]
-                stdout, stderr = settings.run_cmd(repo_path, cmd, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, cmd)
                 with open(output_path, "w") as fout:
                     fout.write(stdout)
     

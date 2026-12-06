@@ -79,7 +79,7 @@ class scm(generic_scm):
                     "-r",
                     artifact1,
                 ]
-                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact1, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact1)
                 with open(os.path.join(outputDir1, board_filename), "w") as f:
                     f.write(stdout)
 
@@ -99,7 +99,7 @@ class scm(generic_scm):
                     dateDiff1,
                     timeDiff1,
                     *junk1,
-                ) = dateTime.split(" ")
+                ) = dateTime.strip().split(" ")
 
                 scm.write_revision_cache(
                     settings.output_dir, artifact1, generic_scm.PCB_CACHE, "fossil",
@@ -123,7 +123,7 @@ class scm(generic_scm):
                     "-r",
                     artifact2,
                 ]
-                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact2, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact2)
                 with open(os.path.join(outputDir2, board_filename), "w") as f:
                     f.write(stdout)
 
@@ -143,7 +143,7 @@ class scm(generic_scm):
                     dateDiff2,
                     timeDiff2,
                     *junk2,
-                ) = dateTime.split(" ")
+                ) = dateTime.strip().split(" ")
 
                 scm.write_revision_cache(
                     settings.output_dir, artifact2, generic_scm.PCB_CACHE, "fossil",

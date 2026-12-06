@@ -16,8 +16,8 @@ def test_run_cmd_returns_stdout_and_stderr(tmp_path):
         [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr)"],
     )
 
-    assert stdout == "out"
-    assert stderr.strip() == "err"
+    assert stdout == "out\n"
+    assert stderr == "err\n"
 
 
 def test_run_cmd_status_returns_exit_code(tmp_path):
@@ -26,17 +26,16 @@ def test_run_cmd_status_returns_exit_code(tmp_path):
         [sys.executable, "-c", "print('out'); raise SystemExit(3)"],
     )
 
-    assert stdout == "out"
+    assert stdout == "out\n"
     assert ret == 3
 
 
-def test_run_cmd_can_preserve_file_contents(tmp_path):
-    """File extracts must keep their trailing newline and indentation."""
+def test_run_cmd_returns_stdout_verbatim(tmp_path):
+    """stdout comes back exactly as written (file extracts need the bytes)."""
 
     stdout, _stderr = settings.run_cmd(
         str(tmp_path),
         [sys.executable, "-c", "import sys; sys.stdout.write('  line\\n')"],
-        strip_output=False,
     )
 
     assert stdout == "  line\n"

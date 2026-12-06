@@ -53,23 +53,20 @@ class bcolors:
     BOLD = '\033[1m'
     UNDERLINE = '\033[4m'
 
-def run_cmd(exec_path: str, cmd: List[str], strip_output: bool = True, report_stderr: bool = True) -> Tuple[str, str]:
+def run_cmd(exec_path: str, cmd: List[str], report_stderr: bool = True) -> Tuple[str, str]:
 
-    stdout, stderr, _ret = run_cmd_status(exec_path, cmd, strip_output=strip_output, report_stderr=report_stderr)
+    stdout, stderr, _ret = run_cmd_status(exec_path, cmd, report_stderr=report_stderr)
 
     return stdout, stderr
 
 
-def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True, report_stderr: bool = True) -> Tuple[str, str, int]:
-    """Run a command like run_cmd, also returning its exit code.
+def run_cmd_status(exec_path: str, cmd: List[str], report_stderr: bool = True) -> Tuple[str, str, int]:
+    """Run a command and return ``(stdout, stderr, exit code)``.
 
-    Callers that parse structured output need the exit code so they can report
-    a failed call instead of choking on a half-written payload.
-
-    ``strip_output=False`` keeps the command's stdout verbatim. File extracts
-    (``git show``, ``svn cat``, ``fossil cat``) need that so the saved revision
-    stays byte-identical to the working copy; most callers want the default,
-    which trims the surrounding whitespace from parsed command output.
+    stdout is returned verbatim. Callers that parse text trim it themselves
+    (``stdout.strip()``), and callers that save it — file extracts such as
+    ``git show``, ``svn cat``, ``fossil cat`` — need the exact bytes, so a
+    default trim would silently corrupt them.
 
     ``report_stderr=False`` suppresses the automatic failure message. Callers
     running a command whose non-zero exit is an expected answer (SCM detection
@@ -112,9 +109,5 @@ def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True, re
             print(bcolors.OKGREEN + "Code:", str(ret) + bcolors.ENDC)
         else:
             print(bcolors.FAIL + "Code:", str(ret) + bcolors.ENDC)
-
-
-    if strip_output:
-        stdout = stdout.strip("\n ")
 
     return stdout, stderr, ret

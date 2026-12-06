@@ -75,13 +75,13 @@ class scm(generic_scm):
                 time1 = cache1["datetime"]
             else:
                 gitArtifact1 = ["git", "show", artifact1 + ":" + board_subpath]
-                stdout, stderr = settings.run_cmd(repo_path, gitArtifact1, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, gitArtifact1)
                 with open(os.path.join(outputDir1, board_filename), "w") as fout1:
                     fout1.write(stdout)
 
                 gitDateTime1 = ["git", "show", "-s", '--format="%ci"', artifact1]
                 stdout, stderr = settings.run_cmd(repo_path, gitDateTime1)
-                date1, time1, UTC = stdout.split(" ")
+                date1, time1, UTC = stdout.strip().split(" ")
                 time1 = date1 + " " + time1
 
                 scm.write_revision_cache(
@@ -99,13 +99,13 @@ class scm(generic_scm):
                 time2 = cache2["datetime"]
             else:
                 gitArtifact2 = ["git", "show", artifact2 + ":" + board_subpath]
-                stdout, stderr = settings.run_cmd(repo_path, gitArtifact2, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, gitArtifact2)
                 with open(os.path.join(outputDir2, board_filename), "w") as fout2:
                     fout2.write(stdout)
 
                 gitDateTime2 = ["git", "show", "-s", '--format="%ci"', artifact2]
                 stdout, stderr = settings.run_cmd(repo_path, gitDateTime2)
-                date2, time2, UTC = stdout.split(" ")
+                date2, time2, UTC = stdout.strip().split(" ")
                 time2 = date2 + " " + time2
 
                 scm.write_revision_cache(
@@ -173,7 +173,7 @@ class scm(generic_scm):
                 shutil.copyfile(input_path, output_path)
             else:
                 cmd = ["git", "show", revision + ":" + os.path.join(prj_path, filename)]
-                stdout, stderr = settings.run_cmd(repo_path, cmd, strip_output=False)
+                stdout, stderr = settings.run_cmd(repo_path, cmd)
                 if not stdout:
                     continue
                 with open(output_path, "w") as fout:
