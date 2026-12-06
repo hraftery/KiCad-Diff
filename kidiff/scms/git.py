@@ -54,8 +54,9 @@ class scm(generic_scm):
             changed = (prj_path + board_filename) in stdout
 
             if not changed:
+                # Just show a message, but then carry on so both revisions are
+                # still written (and the pages can report "no differences").
                 print("\nThere is no difference in .kicad_pcb file in selected commits")
-                return
 
         outputDir1 = os.path.join(
             settings.output_dir, artifact1

@@ -22,6 +22,7 @@ import board_diff
 import schematic_diff
 import file_cmp
 import svg_view_box
+import cli_prompt
 
 import urllib
 
@@ -656,6 +657,9 @@ def render_page_layout_panel(rows):
 def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes):
     """Write out HTML using template. Iterate through files in diff directories, generating
     thumbnails and three way view (triptych) page.
+
+    Returns True when the generated pages show at least one difference, so the
+    caller can decide whether an unchanged diff deserves a webserver.
     """
 
     progress("Generating HTML pages...")
@@ -695,6 +699,13 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
         board_filename,
     )
     index_values["metadata"] = render_page_layout_panel(page_layout_rows)
+
+    # "No differences" is about what the generated pages show: every tile and
+    # every configuration value is unchanged. The webserver prompt uses this
+    # to avoid serving an empty diff by default.
+    differences_found = any(
+        value1 != value2 for _label, value1, value2 in page_layout_rows
+    )
 
     index_html.write(render_index_header(index_values))
 
@@ -784,6 +795,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             files_identical = not board_diff.layer_has_diff(
                 board1_items, board2_items, canonical_layer
             )
+            differences_found = differences_found or not files_identical
         else:
             # Schematic pages diff the .kicad_sch sheet that drew the page.
             sch_path1 = schematic_diff.schematic_file_for_page(
@@ -793,6 +805,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
                 os.path.join(settings.output_dir, output_dir2), page_filename, file_name
             )
             files_identical = file_cmp.files_equal(sch_path1, sch_path2)
+            differences_found = differences_found or not files_identical
 
         # A tile with no diff entries is marked like an empty diff tab, so the
         # main page shows where nothing happened.
@@ -870,6 +883,8 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
 
     global live_pages
     live_pages = live_page_data
+
+    return differences_found
 
 
 def render_live_index():
@@ -1194,9 +1209,10 @@ if __name__ == "__main__":
     print("      SCM Selected:", scm_name, avaialble_scms)
     print("  Kicad Board Path:", kicad_pcb_path)
     print("Kicad Project Path:", kicad_project_path)
-    print("         REPO Path:", repo_path)
-    print(" Kicad Project Dir:", kicad_project_dir)
-    print("   Board File Name:", board_filename)
+    print("   Repository Path:", repo_path)
+    if settings.verbose > 0:
+        print(" Kicad Project Dir:", kicad_project_dir)
+        print("   Board File Name:", board_filename)
     print("        Output Dir:", settings.output_dir)
 
     options = options_summary(args)
@@ -1258,16 +1274,29 @@ if __name__ == "__main__":
 
     generate_assets(repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2)
 
-    assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes)
+    differences_found = assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes)
 
     if not args.webserver_disable:
-        try:
-            start_web_server(args.port, kicad_project_dir, open_browser=not args.no_browser)
-        except OSError as error:
-            # A bare except would also swallow the SystemExit raised by
-            # signal_handler on Ctrl+C and misreport it as a port conflict.
-            if error.errno == errno.EADDRINUSE:
-                print("\nPort {} already in use.".format(args.port))
-                print("Kill previews server or change the port with '-p PORT_NUMBER'")
-            else:
-                raise
+        start_server = differences_found or cli_prompt.ask_yes_no(
+            "\nNo differences found. Start the webserver anyway?"
+        )
+
+        if not start_server:
+            print("")
+            print("No differences found; not starting the webserver.")
+            print(
+                "Open {path} to review the generated pages.".format(
+                    path=os.path.join(settings.output_dir, settings.web_dir, "index.html")
+                )
+            )
+        else:
+            try:
+                start_web_server(args.port, kicad_project_dir, open_browser=not args.no_browser)
+            except OSError as error:
+                # A bare except would also swallow the SystemExit raised by
+                # signal_handler on Ctrl+C and misreport it as a port conflict.
+                if error.errno == errno.EADDRINUSE:
+                    print("\nPort {} already in use.".format(args.port))
+                    print("Kill previews server or change the port with '-p PORT_NUMBER'")
+                else:
+                    raise

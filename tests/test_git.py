@@ -172,3 +172,40 @@ def test_get_pages_preserves_exact_file_contents(git_project, tmp_path):
 
     assert (out / rev / page).read_text() == "sheet with newline\n"
     assert (out / "local" / page).read_text() == "sheet with newline\n"
+
+
+def test_get_boards_carries_on_when_two_revisions_are_identical(tmp_path):
+    """Identical revisions still produce both files, so the pages can report
+    "no differences" instead of crashing on a None return."""
+
+    import settings
+
+    repo = tmp_path / "repo"
+    project = repo / "project"
+    project.mkdir(parents=True)
+    run_git("init", "-q", "-b", "main", cwd=repo)
+    run_git("config", "user.email", "test@example.com", cwd=repo)
+    run_git("config", "user.name", "kidiff test", cwd=repo)
+
+    board = project / "board.kicad_pcb"
+    board.write_text("(kicad_pcb (version 20240108))\n")
+    run_git("add", "-A", cwd=repo)
+    run_git("commit", "-q", "-m", "only revision", cwd=repo)
+    rev = git_head(repo)
+
+    previous_output = getattr(settings, "output_dir", None)
+    out = tmp_path / "out"
+    out.mkdir()
+    settings.output_dir = str(out)
+
+    try:
+        result = scm.get_boards(
+            str(board), str(repo), "project", "board.kicad_pcb", rev, rev
+        )
+    finally:
+        settings.output_dir = previous_output
+
+    assert result is not None
+    artifact1, artifact2, _datetimes = result
+    assert artifact1 == artifact2 == rev
+    assert (out / rev / "board.kicad_pcb").is_file()
