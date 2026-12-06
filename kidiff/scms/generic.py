@@ -15,11 +15,40 @@ class scm:
     PCB_CACHE = "pcb"
     SCH_CACHE = "sch"
 
+    # Output folder and artifact text that mean the working copy, not a revision.
+    LOCAL = "local"
+
     @staticmethod
     def revision_dir(output_dir, artifact):
         """Returns the output folder that holds one revision's files."""
 
         return os.path.join(output_dir, artifact)
+
+    @staticmethod
+    def is_working_copy(commit, filename):
+        """Returns True when an artifact names the working copy.
+
+        Git marks the working copy with ``local``, while the SVN and Fossil
+        history lists use the file name from the working copy. Both spellings
+        must select the files on disk.
+        """
+
+        return commit == scm.LOCAL or commit == filename
+
+    @staticmethod
+    def is_working_copy_page(commit, page_filename):
+        """Returns True when an artifact selects the working copy for a page.
+
+        ``get_pages`` is handed the schematic page name, but the SVN and Fossil
+        history lists label the working copy with the board file name. A board
+        file name without change-log separators is therefore also the working
+        copy, even when the board and page have different base names.
+        """
+
+        return (
+            scm.is_working_copy(commit, page_filename)
+            or (commit.endswith(".kicad_pcb") and "|" not in commit)
+        )
 
     @staticmethod
     def cache_manifest_path(output_dir, artifact, kind):

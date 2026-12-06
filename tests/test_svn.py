@@ -145,6 +145,40 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
         settings.no_cache = previous_no_cache
 
 
+def test_working_copy_artefact_writes_pages_to_local(svn_project, tmp_path):
+    """Selecting #0 (the working copy) must export pages beside the local board.
+
+    ``get_artefacts`` labels the working copy with the board file name, while
+    ``get_boards`` stores it in the ``local`` folder. ``get_pages`` must use the
+    same folder or kicad-cli cannot find the schematic.
+    """
+
+    import settings
+
+    working_copy, _repo = svn_project
+    previous_output = getattr(settings, "output_dir", None)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    settings.output_dir = str(out)
+
+    board = "board.kicad_pcb"
+    page = "top.kicad_sch"
+
+    try:
+        artefacts = scm.get_artefacts(str(working_copy), "project", board)
+        working_copy_artifact = artefacts[0]
+
+        scm.get_boards(str(working_copy / "project" / board), str(working_copy), "project", board, working_copy_artifact, "1")
+        scm.get_pages(str(working_copy / "project" / page), str(working_copy), "project", page, working_copy_artifact, "1")
+
+        assert (out / "local" / board).read_text() == "board two"
+        assert (out / "local" / page).read_text() == "top schematic"
+        assert not (out / working_copy_artifact).exists()
+    finally:
+        settings.output_dir = previous_output
+
+
 def test_get_artefacts_reports_failed_svn_log(svn_project, capsys):
     """An unreachable repository is reported, not turned into a ParseError."""
 

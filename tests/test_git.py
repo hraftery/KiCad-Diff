@@ -99,14 +99,48 @@ def test_get_pages_local_copies_all_sheets(git_project, tmp_path):
     import settings
 
     repo, _rev1, _rev2 = git_project
+    previous_output = getattr(settings, "output_dir", None)
     out = tmp_path / "out"
     out.mkdir()
     settings.output_dir = str(out)
 
     page = "top.kicad_sch"
-    scm.get_pages(str(repo / "project" / page), str(repo), "project", page, page, page)
+
+    try:
+        scm.get_pages(str(repo / "project" / page), str(repo), "project", page, page, page)
+    finally:
+        settings.output_dir = previous_output
 
     assert (out / "local" / "top.kicad_sch").is_file()
     assert (out / "local" / "sub" / "nested.kicad_sch").is_file()
     # A sheet outside the project directory is not copied.
     assert not (out / "local" / "outside.kicad_sch").exists()
+
+
+def test_get_pages_accepts_board_filename_for_working_copy(git_project, tmp_path):
+    """SVN and Fossil label #0 with the board file name, so pages accept it too."""
+
+    import settings
+
+    repo, _rev1, _rev2 = git_project
+    previous_output = getattr(settings, "output_dir", None)
+    out = tmp_path / "out"
+    out.mkdir()
+    settings.output_dir = str(out)
+
+    page = "top.kicad_sch"
+
+    try:
+        scm.get_pages(
+            str(repo / "project" / page),
+            str(repo),
+            "project",
+            page,
+            "some-other-board.kicad_pcb",
+            "some-other-board.kicad_pcb",
+        )
+    finally:
+        settings.output_dir = previous_output
+
+    assert (out / "local" / "top.kicad_sch").is_file()
+    assert not (out / "some-other-board.kicad_pcb").exists()

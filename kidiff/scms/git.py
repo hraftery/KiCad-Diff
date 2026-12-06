@@ -13,10 +13,10 @@ class scm(generic_scm):
         """Given two git artifacts, write out two kicad_pcb files to their respective
         directories (named after the artifact). Returns the date and time of both commits"""
 
-        if commit1 == "local":
+        if scm.is_working_copy(commit1, board_filename):
             commit1 = board_filename
 
-        if commit2 == "local":
+        if scm.is_working_copy(commit2, board_filename):
             commit2 = board_filename
 
         if not commit1 == board_filename:
@@ -183,10 +183,10 @@ class scm(generic_scm):
         """Given two git artifacts, write out all kicad_sch files for each
         revision to its respective directory (named after the artifact)."""
 
-        if commit1 == "local":
+        if scm.is_working_copy_page(commit1, page_filename):
             commit1 = page_filename
 
-        if commit2 == "local":
+        if scm.is_working_copy_page(commit2, page_filename):
             commit2 = page_filename
 
         if not commit1 == page_filename:

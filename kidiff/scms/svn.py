@@ -15,6 +15,12 @@ class scm(generic_scm):
         """Given two SVN revisions, write out two kicad_pcb files to their respective
         directories (named after the revision number). Returns the date and time of both commits"""
 
+        if scm.is_working_copy(commit1, board_filename):
+            commit1 = board_filename
+
+        if scm.is_working_copy(commit2, board_filename):
+            commit2 = board_filename
+
         if not commit1 == board_filename:
             artifact1, *tail = commit1.split(" |")
         else:
@@ -170,14 +176,14 @@ class scm(generic_scm):
         write out two sets of kicad_sch files to their respective directories (named after the
         artifact). Returns the date and time of both commits"""
         
-        if commit1 == "local":
+        if scm.is_working_copy_page(commit1, page_filename):
             commit1 = page_filename
         
-        if commit2 == "local":
+        if scm.is_working_copy_page(commit2, page_filename):
             commit2 = page_filename
         
-        isLocal1 = commit1 == page_filename
-        isLocal2 = commit2 == page_filename
+        isLocal1 = scm.is_working_copy_page(commit1, page_filename)
+        isLocal2 = scm.is_working_copy_page(commit2, page_filename)
         
         rev1 = "local" if isLocal1 else commit1.split(" ")[0]
         rev2 = "local" if isLocal2 else commit2.split(" ")[0]

@@ -14,6 +14,12 @@ class scm(generic_scm):
         """Given two Fossil artifacts, write out two kicad_pcb files to their respective
         directories (named after the artifacts). Returns the date and time of both commits"""
 
+        if scm.is_working_copy(commit1, board_filename):
+            commit1 = board_filename
+
+        if scm.is_working_copy(commit2, board_filename):
+            commit2 = board_filename
+
         if not commit1 == board_filename:
             artifact1 = commit1[:6]
         else:
