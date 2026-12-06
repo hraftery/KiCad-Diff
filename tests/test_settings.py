@@ -51,3 +51,51 @@ def test_failed_command_prints_its_stderr_without_verbose(tmp_path, capsys):
     captured = capsys.readouterr()
 
     assert "it broke" in captured.err
+
+
+def test_failed_command_can_suppress_its_stderr(tmp_path, capsys):
+    """A probe whose non-zero exit is an expected answer stays quiet, but the
+    caller still receives the stderr to make its own decision."""
+
+    stdout, stderr = settings.run_cmd(
+        str(tmp_path),
+        [sys.executable, "-c", "import sys; print('not a repo', file=sys.stderr); raise SystemExit(1)"],
+        report_stderr=False,
+    )
+
+    captured = capsys.readouterr()
+
+    assert captured.err == ""
+    assert captured.out == ""
+    assert stdout == ""
+    assert "not a repo" in stderr
+
+
+def test_run_cmd_status_suppresses_its_stderr_too(tmp_path, capsys):
+    stdout, stderr, ret = settings.run_cmd_status(
+        str(tmp_path),
+        [sys.executable, "-c", "import sys; print('quiet', file=sys.stderr); raise SystemExit(4)"],
+        report_stderr=False,
+    )
+
+    captured = capsys.readouterr()
+
+    assert ret == 4
+    assert captured.err == ""
+    assert "quiet" in stderr
+
+
+def test_verbose_still_prints_suppressed_stderr(tmp_path, capsys, monkeypatch):
+    """-vvv is an explicit request for the raw streams, flag or not."""
+
+    monkeypatch.setattr(settings, "verbose", 3)
+
+    settings.run_cmd(
+        str(tmp_path),
+        [sys.executable, "-c", "import sys; print('raw detail', file=sys.stderr); raise SystemExit(1)"],
+        report_stderr=False,
+    )
+
+    captured = capsys.readouterr()
+
+    assert "raw detail" in captured.out

@@ -53,14 +53,14 @@ class bcolors:
     BOLD = '\033[1m'
     UNDERLINE = '\033[4m'
 
-def run_cmd(exec_path: str, cmd: List[str], strip_output: bool = True) -> Tuple[str, str]:
+def run_cmd(exec_path: str, cmd: List[str], strip_output: bool = True, report_stderr: bool = True) -> Tuple[str, str]:
 
-    stdout, stderr, _ret = run_cmd_status(exec_path, cmd, strip_output=strip_output)
+    stdout, stderr, _ret = run_cmd_status(exec_path, cmd, strip_output=strip_output, report_stderr=report_stderr)
 
     return stdout, stderr
 
 
-def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True) -> Tuple[str, str, int]:
+def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True, report_stderr: bool = True) -> Tuple[str, str, int]:
     """Run a command like run_cmd, also returning its exit code.
 
     Callers that parse structured output need the exit code so they can report
@@ -70,6 +70,12 @@ def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True) ->
     (``git show``, ``svn cat``, ``fossil cat``) need that so the saved revision
     stays byte-identical to the working copy; most callers want the default,
     which trims the surrounding whitespace from parsed command output.
+
+    ``report_stderr=False`` suppresses the automatic failure message. Callers
+    running a command whose non-zero exit is an expected answer (SCM detection
+    probing for a repository) set it so normal output stays quiet. The stderr
+    is still returned either way, so the caller can decide what to do with it;
+    ``-vvv`` always prints it.
     """
 
     if verbose > 1:
@@ -95,7 +101,7 @@ def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True) ->
 
     if verbose > 2:
         print(bcolors.FAIL + stderr + bcolors.ENDC)
-    elif ret != 0 and stderr.strip():
+    elif report_stderr and ret != 0 and stderr.strip():
         # A failing command (e.g. an unreachable svn server) explains itself on
         # stderr. Show that even without -v, otherwise only the caller's
         # downstream exception is visible.

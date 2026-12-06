@@ -124,15 +124,18 @@ def get_project_scms(repo_path):
 
     scms = []
 
+    # These probes ask "is this an X repository?". A non-zero exit (and the
+    # stderr explaining it) is the normal answer for the SCMs that don't
+    # match, so report_stderr=False keeps that routine output off the console.
     if is_tool_available("git"):
         cmd = ["git", "status"]
-        stdout, stderr = settings.run_cmd(repo_path, cmd)
+        stdout, stderr = settings.run_cmd(repo_path, cmd, report_stderr=False)
         if (stdout != "") & (stderr == ""):
             scms.append("git")
 
     if is_tool_available("fossil"):
         cmd = ["fossil", "status"]
-        stdout, stderr = settings.run_cmd(repo_path, cmd)
+        stdout, stderr = settings.run_cmd(repo_path, cmd, report_stderr=False)
         if stdout != "":
             scms.append("fossil")
 
@@ -141,7 +144,7 @@ def get_project_scms(repo_path):
             "svn",
             "log",
         ]  # | perl -l4svn log0pe "s/^-+/\n/"'.format(repo_path=repo_path)
-        stdout, stderr = settings.run_cmd(repo_path, cmd)
+        stdout, stderr = settings.run_cmd(repo_path, cmd, report_stderr=False)
         if (stdout != "") & (stderr == ""):
             scms.append("svn")
 
@@ -1180,6 +1183,11 @@ def collect_inputs(args, icon_path):
         scm_name = args.scm.lower()
     else:
         project_scms = get_project_scms(kicad_project_path)
+        if not project_scms:
+            return {
+                "error": "This project is either not under version control "
+                "or no SCM tool was found in the PATH"
+            }
         scm_name = project_scms[0]
     scm = generic.scm()
     if scm_name == "fossil":
@@ -1190,8 +1198,7 @@ def collect_inputs(args, icon_path):
         scm = git.scm()
     else:
         return {
-            "error": "This project is either not under version control"
-            "or no SCM tool was was found in the PATH"
+            "error": "Unknown SCM '{}'. Choose one of: git, svn, fossil.".format(scm_name)
         }
 
     repo_path, kicad_project_dir = scm.split_repo_path(kicad_project_path)
@@ -1327,8 +1334,10 @@ if __name__ == "__main__":
         exit(1)
 
     if inputs.get("cancelled"):
-        if inputs["cancelled"] == "commits":
-            print("\nERROR: You must select both commits.")
+        if inputs["cancelled"] == "board":
+            print("\nNo board selected. Exiting.")
+        elif inputs["cancelled"] == "commits":
+            print("\nCommit pair not selected. Exiting.")
         exit(1)
 
     kicad_pcb_path = inputs["kicad_pcb_path"]
