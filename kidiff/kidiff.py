@@ -27,7 +27,7 @@ import cli_prompt
 import urllib
 
 import wx
-from kidiff_gui import commits_dialog
+from kidiff_gui import commits_dialog, run_with_gui
 
 import webbrowser
 import http.server
@@ -66,8 +66,11 @@ Handler = http.server.SimpleHTTPRequestHandler
 
 
 def launch_filepicker():
+    """Show the board picker. Returns (path, dir, filename) or None if cancelled.
 
-    app = wx.App()
+    Must run inside run_with_gui(); it does not create its own wx.App so both
+    pickers share one application instance.
+    """
 
     if platform.system() == 'Darwin':
         import pexpect
@@ -85,7 +88,8 @@ def launch_filepicker():
     dialog = openFileDialog.ShowModal()
 
     if dialog == wx.ID_CANCEL:
-        exit(1)
+        openFileDialog.Destroy()
+        return None
 
     kicad_board_path = openFileDialog.GetPath()
     repo_path, kicad_pcb = os.path.split(kicad_board_path)
@@ -96,15 +100,17 @@ def launch_filepicker():
 
 
 def launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts):
+    """Show the commit picker. Returns (commit1, commit2) or None if cancelled.
 
-        app = wx.App(False)
+    Must run inside run_with_gui(); it does not create its own wx.App.
+    """
 
-        dialog = commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts)
+    dialog = commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts)
 
-        commit1 = dialog.commit1
-        commit2 = dialog.commit2
+    if dialog.cancelled:
+        return None
 
-        return (commit1, commit2)
+    return (dialog.commit1, dialog.commit2)
 
 
 def get_project_scms(repo_path):
@@ -1129,38 +1135,39 @@ def parse_cli_args():
     return args
 
 
-if __name__ == "__main__":
+def collect_inputs(args, icon_path):
+    """Resolve the board path, the SCM and the two commits to compare.
 
-    signal.signal(signal.SIGINT, signal_handler)
-    args = parse_cli_args()
+    This is the part of the run that can need dialogs, so it is expected to be
+    called from run_with_gui() whenever the file picker or the commit picker is
+    required. It never calls exit(): problems and cancellations are reported
+    through the returned dict so the caller can handle them once the dialogs
+    have closed.
 
-    if args.verbose:
-        settings.verbose = args.verbose
-
-    if args.live_assets:
-        settings.live_assets = True
-
-        if args.webserver_disable:
-            print("WARNING: --live-assets has no effect with -w (webserver disabled)")
-
-    if args.no_cache:
-        settings.no_cache = True
+    Returns a dict. ``error`` holds a message to print; ``list_only`` marks the
+    ``-l`` early exit; ``cancelled`` is ``"board"`` or ``"commits"`` when a
+    dialog was dismissed. Otherwise the resolved board/SCM/commit values are
+    present.
+    """
 
     if args.kicad_pcb is None:
-        kicad_pcb_path, kicad_project_path, board_filename = launch_filepicker()
+        picked = launch_filepicker()
+        if picked is None:
+            return {"cancelled": "board"}
+        kicad_pcb_path, kicad_project_path, board_filename = picked
     else:
         kicad_pcb_path = os.path.realpath(args.kicad_pcb)
         kicad_project_path = os.path.dirname(kicad_pcb_path)
         board_filename = os.path.basename(os.path.realpath(args.kicad_pcb))
 
         if not os.path.exists(args.kicad_pcb):
-            print("Kicad file {} does not exit".format(args.kicad_pcb))
-            exit(1)
+            return {"error": "Kicad file {} does not exit".format(args.kicad_pcb)}
 
         _, extension = os.path.splitext(args.kicad_pcb)
         if extension != ".kicad_pcb":
-            print("The file {} seems not to be a Kicad PCB".format(args.kicad_pcb))
-            exit(1)
+            return {
+                "error": "The file {} seems not to be a Kicad PCB".format(args.kicad_pcb)
+            }
 
     if args.scm:
         # An explicit SCM needs no detection, and detection itself runs SCM
@@ -1178,11 +1185,10 @@ if __name__ == "__main__":
     elif scm_name == "git":
         scm = git.scm()
     else:
-        print(
-            "This project is either not under version control"
+        return {
+            "error": "This project is either not under version control"
             "or no SCM tool was was found in the PATH"
-        )
-        sys.exit(1)
+        }
 
     repo_path, kicad_project_dir = scm.split_repo_path(kicad_project_path)
 
@@ -1241,15 +1247,18 @@ if __name__ == "__main__":
                 print(artifact)
 
     if args.list_commits:
-        exit(1)
+        return {"list_only": True}
 
     if args.commit1_hash is None or args.commit2_hash is None:
         print("Displaying commit selection dialog. Awaiting your selection...")
-        commit1, commit2 = launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts)
+        chosen = launch_commits_dialog(
+            icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts
+        )
 
-        if not commit1 or not commit2:
-            print("\nERROR: You must select both commits.")
-            exit(1)
+        if chosen is None or not chosen[0] or not chosen[1]:
+            return {"cancelled": "commits"}
+
+        commit1, commit2 = chosen
 
     if args.commit1_hash is not None:
         commit1 = args.commit1_hash
@@ -1260,6 +1269,71 @@ if __name__ == "__main__":
     print("")
     print("Commit 1 (a):", commit1)
     print("Commit 2 (b):", commit2)
+
+    return {
+        "kicad_pcb_path": kicad_pcb_path,
+        "board_filename": board_filename,
+        "scm": scm,
+        "repo_path": repo_path,
+        "kicad_project_dir": kicad_project_dir,
+        "commit1": commit1,
+        "commit2": commit2,
+    }
+
+
+if __name__ == "__main__":
+
+    signal.signal(signal.SIGINT, signal_handler)
+    args = parse_cli_args()
+
+    if args.verbose:
+        settings.verbose = args.verbose
+
+    if args.live_assets:
+        settings.live_assets = True
+
+        if args.webserver_disable:
+            print("WARNING: --live-assets has no effect with -w (webserver disabled)")
+
+    if args.no_cache:
+        settings.no_cache = True
+
+    # Dialogs are needed only when the board path or a commit hash is missing
+    # and we will actually compare (not -l). When they are, run the whole
+    # interactive prelude inside one wx.App/main loop so both pickers share a
+    # single application instance and their windows tear down properly.
+    needs_gui = (
+        args.kicad_pcb is None
+        or (
+            not args.list_commits
+            and (args.commit1_hash is None or args.commit2_hash is None)
+        )
+    )
+
+    if needs_gui:
+        inputs = run_with_gui(lambda: collect_inputs(args, icon_path))
+    else:
+        inputs = collect_inputs(args, icon_path)
+
+    if inputs.get("error"):
+        print(inputs["error"])
+        exit(1)
+
+    if inputs.get("list_only"):
+        exit(1)
+
+    if inputs.get("cancelled"):
+        if inputs["cancelled"] == "commits":
+            print("\nERROR: You must select both commits.")
+        exit(1)
+
+    kicad_pcb_path = inputs["kicad_pcb_path"]
+    board_filename = inputs["board_filename"]
+    scm = inputs["scm"]
+    repo_path = inputs["repo_path"]
+    kicad_project_dir = inputs["kicad_project_dir"]
+    commit1 = inputs["commit1"]
+    commit2 = inputs["commit2"]
 
     page_filename = board_filename.replace(".kicad_pcb", ".kicad_sch")
     kicad_sch_path = kicad_pcb_path.replace(".kicad_pcb", ".kicad_sch")
