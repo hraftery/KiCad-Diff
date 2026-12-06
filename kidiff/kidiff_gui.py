@@ -28,11 +28,14 @@ class commits_dialog(wx.Frame):
             dialog.commits_list_2.InsertItem(i, str(i))
             dialog.commits_list_2.SetItem(i, 1, artifact)
 
-        dialog.commits_list_1.Focus(0)
-        dialog.commits_list_1.Select(0)
+        # Index 0 is the working copy (the most recent state), so Commit 2 is
+        # the newer side of the comparison by default and Commit 1 is the
+        # previous commit.
+        dialog.commits_list_1.Focus(1)
+        dialog.commits_list_1.Select(1)
 
-        dialog.commits_list_2.Focus(1)
-        dialog.commits_list_2.Select(1)
+        dialog.commits_list_2.Focus(0)
+        dialog.commits_list_2.Select(0)
 
         res = dialog.ShowModal()
 
