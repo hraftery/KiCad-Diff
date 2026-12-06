@@ -163,13 +163,18 @@ def filter_kicad_stderr(stderr):
     return "\n".join(kept)
 
 
+def progress(message):
+    """Print a stage message without verbose mode, flushing it immediately."""
+
+    print(message, flush=True)
+
+
 def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2, plot_page_frame, filename_with_ids_only=0):
     """Hands off required .kicad_pcb files to "plotpcb"
     and generate .svg files. Routine is quick so all
     layers are plotted to svg."""
 
-    if settings.verbose > 0:
-        print("Exporting PCBs...")
+    progress("Exporting PCBs...")
 
     commit1_hash = "local"
     commit2_hash = "local"
@@ -253,8 +258,7 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
     if not os.path.exists(kicad_sch_path):
         return
 
-    if settings.verbose > 0:
-        print("Exporting SCHs...")
+    progress("Exporting SCHs...")
 
     commit1_hash = "local"
     commit2_hash = "local"
@@ -653,6 +657,8 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     """Write out HTML using template. Iterate through files in diff directories, generating
     thumbnails and three way view (triptych) page.
     """
+
+    progress("Generating HTML pages...")
 
     web_dir = os.path.join(settings.output_dir, settings.web_dir)
     web_index = os.path.join(web_dir, "index.html")
@@ -1208,6 +1214,8 @@ if __name__ == "__main__":
 
     scm_artifacts = []
     if needs_artifacts:
+        if not args.list_commits:
+            progress("Reading commit history...")
         scm_artifacts = scm.get_artefacts(repo_path, kicad_project_dir, board_filename)
 
     if args.list_commits or (args.verbose >= 1 and scm_artifacts):
@@ -1221,6 +1229,7 @@ if __name__ == "__main__":
         exit(1)
 
     if args.commit1_hash is None or args.commit2_hash is None:
+        print("Displaying commit selection dialog. Awaiting your selection...")
         commit1, commit2 = launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts)
 
         if not commit1 or not commit2:
@@ -1240,6 +1249,7 @@ if __name__ == "__main__":
     page_filename = board_filename.replace(".kicad_pcb", ".kicad_sch")
     kicad_sch_path = kicad_pcb_path.replace(".kicad_pcb", ".kicad_sch")
 
+    progress("Fetching revision files...")
     scm.get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2)
     commit1, commit2, commit_datetimes = scm.get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2)
 
