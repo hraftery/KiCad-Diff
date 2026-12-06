@@ -5,13 +5,19 @@ from kidiff_wxglade import CommitsDialog
 
 import os
 
-class commits_dialog(wx.Frame):
+class commits_dialog(object):
+    """Show the commit picker and record the two chosen artifacts.
+
+    This is deliberately not a wx.Frame. A frame used only as the dialog's
+    parent still materialises an empty top-level window on macOS once the
+    modal loop ends, and its Destroy() is deferred to an idle handler that
+    never runs (kidiff goes straight into the HTTP server, with no wx main
+    loop). Making the dialog the only top-level window avoids both.
+    """
 
     def __init__(self, icon_path=None, repo_path=None, kicad_project_dir=None, board_filename=None, scm_name=None, scm_artifacts=None):
 
-        super().__init__(parent=None, id=-1)
-
-        dialog = CommitsDialog(self)
+        dialog = CommitsDialog(None)
 
         _icon = wx.NullIcon
         _icon.CopyFromBitmap(wx.Bitmap(icon_path, wx.BITMAP_TYPE_ANY))
@@ -45,10 +51,14 @@ class commits_dialog(wx.Frame):
             self.commit1 = scm_artifacts[selected_commit_1]
             self.commit2 = scm_artifacts[selected_commit_2]
 
+        # Hide explicitly before destroying: on macOS EndModal does not always
+        # hide the window, and Destroy() is only processed by an idle handler
+        # that never runs once kidiff moves on to the HTTP server.
+        dialog.Hide()
+        dialog.Destroy()
+
         if res == wx.ID_CANCEL:
             exit(1)
-
-        dialog.Destroy()
 
 if __name__ == '__main__':
 

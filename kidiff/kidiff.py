@@ -69,15 +69,14 @@ def launch_filepicker():
 
     app = wx.App()
 
-    frame = wx.Frame(None, -1, "")
-    frame.SetSize(0, 0, 200, 50)
-
     if platform.system() == 'Darwin':
         import pexpect
         wx.SystemOptions.SetOption(u"osx.openfiledialog.always-show-types","1")
 
+    # No parent frame: a frame used only to parent the dialog leaves an empty
+    # top-level window on macOS after the picker closes.
     openFileDialog = wx.FileDialog(
-            frame, message="Select Kicad PCB",
+            None, message="Select Kicad PCB",
             defaultDir="",
             defaultFile="",
             wildcard="Kicad PCB (*.kicad_pcb)|*.kicad_pcb",
