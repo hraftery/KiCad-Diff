@@ -27,7 +27,7 @@ import cli_prompt
 import urllib
 
 import wx
-from kidiff_gui import commits_dialog, run_with_gui
+from kidiff_gui import commits_dialog, run_with_gui, bring_app_to_front
 
 import webbrowser
 import http.server
@@ -84,6 +84,10 @@ def launch_filepicker():
             defaultFile="",
             wildcard="Kicad PCB (*.kicad_pcb)|*.kicad_pcb",
             style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)
+
+    # This is the first window the process shows; make sure the app is active
+    # so the picker opens in front rather than behind the terminal.
+    bring_app_to_front()
 
     dialog = openFileDialog.ShowModal()
 

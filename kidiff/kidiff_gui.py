@@ -4,6 +4,53 @@ import wx
 from kidiff_wxglade import CommitsDialog
 
 import os
+import sys
+
+
+def bring_app_to_front():
+    """Best-effort: make this process the frontmost application on macOS.
+
+    wxWidgets cannot reliably focus an application that is not built as a .app
+    bundle (see the wxWidgets macOS FAQ), and kidiff runs as a plain script,
+    so a parentless dialog can open behind the terminal. PyObjC is not
+    guaranteed to be installed (it is absent from KiCad's bundled Python), so
+    call NSApplication.activateIgnoringOtherApps: directly through ctypes.
+    Silent no-op off macOS or if the call is unavailable.
+    """
+
+    if sys.platform != "darwin":
+        return
+
+    try:
+        import ctypes
+        import ctypes.util
+
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        # Loading AppKit makes NSApplication findable via objc_getClass.
+        ctypes.cdll.LoadLibrary(ctypes.util.find_library("AppKit"))
+
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+
+        objc.objc_msgSend.restype = ctypes.c_void_p
+        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        shared_app = objc.objc_msgSend(
+            objc.objc_getClass(b"NSApplication"),
+            objc.sel_registerName(b"sharedApplication"),
+        )
+
+        objc.objc_msgSend.restype = None
+        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool]
+        objc.objc_msgSend(
+            shared_app,
+            objc.sel_registerName(b"activateIgnoringOtherApps:"),
+            True,
+        )
+    except Exception:
+        # Activation is a nicety; never let it stop the tool from running.
+        pass
 
 
 class commits_dialog(object):
@@ -79,6 +126,10 @@ def run_with_gui(callback):
     """
 
     app = wx.App(False)
+
+    # A plain script is not an app bundle, so macOS may keep it (and the first
+    # dialog) behind the terminal until it is explicitly activated.
+    bring_app_to_front()
 
     return callback()
 
