@@ -144,3 +144,31 @@ def test_get_pages_accepts_board_filename_for_working_copy(git_project, tmp_path
 
     assert (out / "local" / "top.kicad_sch").is_file()
     assert not (out / "some-other-board.kicad_pcb").exists()
+
+
+def test_get_pages_preserves_exact_file_contents(git_project, tmp_path):
+    """Saved revision sheets keep their trailing newline, like the working copy."""
+
+    import settings
+
+    repo, _rev1, _rev2 = git_project
+    page = "newline.kicad_sch"
+    page_path = repo / "project" / page
+    page_path.write_text("sheet with newline\n")
+
+    run_git("add", "-A", cwd=repo)
+    run_git("commit", "-q", "-m", "newline sheet", cwd=repo)
+    rev = git_head(repo)
+
+    previous_output = getattr(settings, "output_dir", None)
+    out = tmp_path / "out"
+    out.mkdir()
+    settings.output_dir = str(out)
+
+    try:
+        scm.get_pages(str(page_path), str(repo), "project", page, rev, "local")
+    finally:
+        settings.output_dir = previous_output
+
+    assert (out / rev / page).read_text() == "sheet with newline\n"
+    assert (out / "local" / page).read_text() == "sheet with newline\n"

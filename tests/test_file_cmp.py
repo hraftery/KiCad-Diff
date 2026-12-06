@@ -26,6 +26,26 @@ def test_files_with_different_contents_are_not_equal(tmp_path):
     assert not file_cmp.files_equal(str(a), str(b))
 
 
+def test_files_differing_only_by_trailing_whitespace_are_equal(tmp_path):
+    """Revision extracts used to lose the final newline from the saved file."""
+
+    a = tmp_path / "a"
+    b = tmp_path / "b"
+    a.write_text("same content\n")
+    b.write_text("same content")
+
+    assert file_cmp.files_equal(str(a), str(b))
+
+
+def test_internal_whitespace_differences_are_not_equal(tmp_path):
+    a = tmp_path / "a"
+    b = tmp_path / "b"
+    a.write_text("same content\n")
+    b.write_text("same  content\n")
+
+    assert not file_cmp.files_equal(str(a), str(b))
+
+
 def test_same_size_and_mtime_but_different_bytes(tmp_path):
     """filecmp.cmp with shallow=False must catch this; ``shallow=True`` would not."""
 

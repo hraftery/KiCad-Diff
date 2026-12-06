@@ -74,7 +74,7 @@ class scm(generic_scm):
                 time1 = cache1["datetime"]
             else:
                 gitArtifact1 = ["git", "show", artifact1 + ":" + board_subpath]
-                stdout, stderr = settings.run_cmd(repo_path, gitArtifact1)
+                stdout, stderr = settings.run_cmd(repo_path, gitArtifact1, strip_output=False)
                 with open(os.path.join(outputDir1, board_filename), "w") as fout1:
                     fout1.write(stdout)
 
@@ -98,7 +98,7 @@ class scm(generic_scm):
                 time2 = cache2["datetime"]
             else:
                 gitArtifact2 = ["git", "show", artifact2 + ":" + board_subpath]
-                stdout, stderr = settings.run_cmd(repo_path, gitArtifact2)
+                stdout, stderr = settings.run_cmd(repo_path, gitArtifact2, strip_output=False)
                 with open(os.path.join(outputDir2, board_filename), "w") as fout2:
                     fout2.write(stdout)
 
@@ -172,7 +172,7 @@ class scm(generic_scm):
                 shutil.copyfile(input_path, output_path)
             else:
                 cmd = ["git", "show", revision + ":" + os.path.join(prj_path, filename)]
-                stdout, stderr = settings.run_cmd(repo_path, cmd)
+                stdout, stderr = settings.run_cmd(repo_path, cmd, strip_output=False)
                 if not stdout:
                     continue
                 with open(output_path, "w") as fout:

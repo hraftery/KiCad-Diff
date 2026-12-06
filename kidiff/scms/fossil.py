@@ -79,7 +79,7 @@ class scm(generic_scm):
                     "-r",
                     artifact1,
                 ]
-                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact1)
+                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact1, strip_output=False)
                 with open(os.path.join(outputDir1, board_filename), "w") as f:
                     f.write(stdout)
 
@@ -123,7 +123,7 @@ class scm(generic_scm):
                     "-r",
                     artifact2,
                 ]
-                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact2)
+                stdout, stderr = settings.run_cmd(repo_path, fossilArtifact2, strip_output=False)
                 with open(os.path.join(outputDir2, board_filename), "w") as f:
                     f.write(stdout)
 

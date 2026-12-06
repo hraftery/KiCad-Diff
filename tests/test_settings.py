@@ -30,6 +30,18 @@ def test_run_cmd_status_returns_exit_code(tmp_path):
     assert ret == 3
 
 
+def test_run_cmd_can_preserve_file_contents(tmp_path):
+    """File extracts must keep their trailing newline and indentation."""
+
+    stdout, _stderr = settings.run_cmd(
+        str(tmp_path),
+        [sys.executable, "-c", "import sys; sys.stdout.write('  line\\n')"],
+        strip_output=False,
+    )
+
+    assert stdout == "  line\n"
+
+
 def test_failed_command_prints_its_stderr_without_verbose(tmp_path, capsys):
     settings.run_cmd(
         str(tmp_path),

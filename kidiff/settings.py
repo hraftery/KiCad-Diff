@@ -53,18 +53,23 @@ class bcolors:
     BOLD = '\033[1m'
     UNDERLINE = '\033[4m'
 
-def run_cmd(exec_path: str, cmd: List[str]) -> Tuple[str, str]:
+def run_cmd(exec_path: str, cmd: List[str], strip_output: bool = True) -> Tuple[str, str]:
 
-    stdout, stderr, _ret = run_cmd_status(exec_path, cmd)
+    stdout, stderr, _ret = run_cmd_status(exec_path, cmd, strip_output=strip_output)
 
     return stdout, stderr
 
 
-def run_cmd_status(exec_path: str, cmd: List[str]) -> Tuple[str, str, int]:
+def run_cmd_status(exec_path: str, cmd: List[str], strip_output: bool = True) -> Tuple[str, str, int]:
     """Run a command like run_cmd, also returning its exit code.
 
     Callers that parse structured output need the exit code so they can report
     a failed call instead of choking on a half-written payload.
+
+    ``strip_output=False`` keeps the command's stdout verbatim. File extracts
+    (``git show``, ``svn cat``, ``fossil cat``) need that so the saved revision
+    stays byte-identical to the working copy; most callers want the default,
+    which trims the surrounding whitespace from parsed command output.
     """
 
     if verbose > 1:
@@ -103,4 +108,7 @@ def run_cmd_status(exec_path: str, cmd: List[str]) -> Tuple[str, str, int]:
             print(bcolors.FAIL + "Code:", str(ret) + bcolors.ENDC)
 
 
-    return stdout.strip("\n "), stderr, ret
+    if strip_output:
+        stdout = stdout.strip("\n ")
+
+    return stdout, stderr, ret
