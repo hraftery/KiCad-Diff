@@ -810,7 +810,7 @@ window.onkeydown = function(e)
         pan_zoom_hash2.center();
     }
 
-    if (keysDown.ArrowUp || e.key === ']')
+    if (keysDown.ArrowDown || e.key === ']')
     {
         keysDown = {};
 
@@ -825,7 +825,7 @@ window.onkeydown = function(e)
         tabs[new_index].checked = true;
     }
 
-    if (keysDown.ArrowDown || e.key === '[')
+    if (keysDown.ArrowUp || e.key === '[')
     {
         keysDown = {};
 
