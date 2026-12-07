@@ -73,7 +73,6 @@ def launch_filepicker():
     """
 
     if platform.system() == 'Darwin':
-        import pexpect
         wx.SystemOptions.SetOption(u"osx.openfiledialog.always-show-types","1")
 
     # No parent frame: a frame used only to parent the dialog leaves an empty
