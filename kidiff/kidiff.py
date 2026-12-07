@@ -79,7 +79,7 @@ def launch_filepicker():
     # top-level window on macOS after the picker closes.
     openFileDialog = wx.FileDialog(
             None, message="Select Kicad PCB",
-            defaultDir="",
+            defaultDir=os.getcwd(),
             defaultFile="",
             wildcard="Kicad PCB (*.kicad_pcb)|*.kicad_pcb",
             style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)
