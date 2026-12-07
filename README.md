@@ -121,21 +121,21 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 ## Screenshots
 
 <p align="center">
-  <img src="https://github.com/Gasman2014/KiCad-Diff/raw/master/docs/gui.png" width="600" alt="Commits Selection GUI">
+  <img src="docs/gui.png" width="600" alt="Commits Selection GUI">
   <br>
   Commits Selection
   <br>
 </p>
 
 <p align="center">
-  <img src="https://github.com/Gasman2014/KiCad-Diff/raw/master/docs/gallery.png" width="850" alt="Gallery view">
+  <img src="docs/gallery.png" width="850" alt="Gallery view">
   <br>
   Gallery View
   <br>
 </p>
 
 <p align="center">
-  <img src="https://github.com/Gasman2014/KiCad-Diff/raw/master/docs/triptych.png" width="850" alt="Triptych view">
+  <img src="docs/triptych.png" width="850" alt="Triptych view">
   <br>
   Triptych view
   <br>
@@ -143,7 +143,7 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 
 
 <p align="center">
-  <img src="https://github.com/Gasman2014/KiCad-Diff/raw/master/docs/text.png" width="850" alt="Attributes Diff">
+  <img src="docs/modules.png" width="850" alt="Attributes Diff">
   <br>
   Attributes Diff
   <br>
