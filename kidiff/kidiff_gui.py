@@ -228,6 +228,6 @@ if __name__ == '__main__':
     icon_path = os.path.join(script_path, "assets/favicon.ico")
 
     def pick():
-        return commits_dialog(icon_path, "repo_path/", ".", "board.kicad_pcb", "SCM", ["Commit A", "Commit B", "Commit 3"])
+        return commits_dialog(icon_path, "repo_path/", ".", "board.kicad_pcb", "SCM", ["Commit A", "Commit B"])
 
     run_with_gui(pick)
