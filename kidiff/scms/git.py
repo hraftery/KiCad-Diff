@@ -9,27 +9,27 @@ from scms.generic import scm as generic_scm
 class scm(generic_scm):
 
     @staticmethod
-    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2):
+    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
         """Given two git artifacts, write out two kicad_pcb files to their respective
         directories (named after the artifact). Returns the date and time of both commits"""
 
-        if scm.is_working_copy(commit1, board_filename):
-            commit1 = board_filename
+        if scm.is_working_copy(commit_a, board_filename):
+            commit_a = board_filename
 
-        if scm.is_working_copy(commit2, board_filename):
-            commit2 = board_filename
+        if scm.is_working_copy(commit_b, board_filename):
+            commit_b = board_filename
 
-        if not commit1 == board_filename:
-            artifact1 = commit1.split(" ")[0]
+        if not commit_a == board_filename:
+            artifact1 = commit_a.split(" ")[0]
         else:
             artifact1 = "local"
-            commit1 = board_filename
+            commit_a = board_filename
 
-        if not commit2 == board_filename:
-            artifact2 = commit2.split(" ")[0]
+        if not commit_b == board_filename:
+            artifact2 = commit_b.split(" ")[0]
         else:
             artifact2 = "local"
-            commit2 = board_filename
+            commit_b = board_filename
 
         # Using this to fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
@@ -47,7 +47,7 @@ class scm(generic_scm):
             repo_path, artifact2, board_subpath, board_filename,
         )
 
-        if (cache1 is None or cache2 is None) and (not commit1 == board_filename) and (not commit2 == board_filename):
+        if (cache1 is None or cache2 is None) and (not commit_a == board_filename) and (not commit_b == board_filename):
             cmd = ["git", "diff", "--name-only", artifact1, artifact2, "."]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
@@ -70,7 +70,7 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        if not commit1 == board_filename:
+        if not commit_a == board_filename:
             if cache1 is not None:
                 time1 = cache1["datetime"]
             else:
@@ -94,7 +94,7 @@ class scm(generic_scm):
             modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
             time1 = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(modTimesinceEpoc))
 
-        if not commit2 == board_filename:
+        if not commit_b == board_filename:
             if cache2 is not None:
                 time2 = cache2["datetime"]
             else:
@@ -180,27 +180,27 @@ class scm(generic_scm):
                     fout.write(stdout)
 
     @staticmethod
-    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2):
+    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
         """Given two git artifacts, write out all kicad_sch files for each
         revision to its respective directory (named after the artifact)."""
 
-        if scm.is_working_copy_page(commit1, page_filename):
-            commit1 = page_filename
+        if scm.is_working_copy_page(commit_a, page_filename):
+            commit_a = page_filename
 
-        if scm.is_working_copy_page(commit2, page_filename):
-            commit2 = page_filename
+        if scm.is_working_copy_page(commit_b, page_filename):
+            commit_b = page_filename
 
-        if not commit1 == page_filename:
-            artifact1 = commit1.split(" ")[0]
+        if not commit_a == page_filename:
+            artifact1 = commit_a.split(" ")[0]
         else:
             artifact1 = "local"
-            commit1 = page_filename
+            commit_a = page_filename
 
-        if not commit2 == page_filename:
-            artifact2 = commit2.split(" ")[0]
+        if not commit_b == page_filename:
+            artifact2 = commit_b.split(" ")[0]
         else:
             artifact2 = "local"
-            commit2 = page_filename
+            commit_b = page_filename
 
         # Using this to fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
@@ -216,7 +216,7 @@ class scm(generic_scm):
             repo_path, artifact2, kicad_project_dir, page_filename,
         )
 
-        if (cache1 is None or cache2 is None) and (not commit1 == page_filename) and (not commit2 == page_filename):
+        if (cache1 is None or cache2 is None) and (not commit_a == page_filename) and (not commit_b == page_filename):
             cmd = ["git", "diff", "--name-only", artifact1, artifact2, "."]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
@@ -239,14 +239,14 @@ class scm(generic_scm):
             os.makedirs(outputDir2)
 
         if cache1 is None:
-            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, artifact1, commit1 == page_filename, page_filename)
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, artifact1, commit_a == page_filename, page_filename)
             scm.write_revision_cache(
                 settings.output_dir, artifact1, generic_scm.SCH_CACHE, "git",
                 repo_path, artifact1, kicad_project_dir, None,
             )
 
         if cache2 is None:
-            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, artifact2, commit2 == page_filename, page_filename)
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, artifact2, commit_b == page_filename, page_filename)
             scm.write_revision_cache(
                 settings.output_dir, artifact2, generic_scm.SCH_CACHE, "git",
                 repo_path, artifact2, kicad_project_dir, None,

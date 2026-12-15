@@ -103,7 +103,7 @@ def launch_filepicker():
 
 
 def launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts):
-    """Show the commit picker. Returns (commit1, commit2) or None if cancelled.
+    """Show the commit picker. Returns (commit_a, commit_b) or None if cancelled.
 
     Must run inside run_with_gui(); it does not create its own wx.App.
     """
@@ -113,7 +113,7 @@ def launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filenam
     if dialog.cancelled:
         return None
 
-    return (dialog.commit1, dialog.commit2)
+    return (dialog.commit_a, dialog.commit_b)
 
 
 def get_project_scms(repo_path):
@@ -181,31 +181,31 @@ def progress(message):
     print(message, flush=True)
 
 
-def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2, plot_page_frame, filename_with_ids_only=0):
+def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b, plot_page_frame, filename_with_ids_only=0):
     """Hands off required .kicad_pcb files to "plotpcb"
     and generate .svg files. Routine is quick so all
     layers are plotted to svg."""
 
     progress("Exporting PCBs...")
 
-    commit1_hash = "local"
-    commit2_hash = "local"
+    commit_a_hash = "local"
+    commit_b_hash = "local"
 
-    if not commit1 == board_filename:
-        commit1_hash = commit1.split(" ")[0]
+    if not commit_a == board_filename:
+        commit_a_hash = commit_a.split(" ")[0]
 
-    if not commit2 == board_filename:
-        commit2_hash = commit2.split(" ")[0]
+    if not commit_b == board_filename:
+        commit_b_hash = commit_b.split(" ")[0]
 
     # Output folder
-    commit1_output_path = os.path.join(settings.output_dir, commit1_hash)
-    commit2_output_path = os.path.join(settings.output_dir, commit2_hash)
+    commit_a_output_path = os.path.join(settings.output_dir, commit_a_hash)
+    commit_b_output_path = os.path.join(settings.output_dir, commit_b_hash)
 
-    if not os.path.exists(commit1_output_path):
-        os.makedirs(commit1_output_path)
+    if not os.path.exists(commit_a_output_path):
+        os.makedirs(commit_a_output_path)
 
-    if not os.path.exists(commit2_output_path):
-        os.makedirs(commit2_output_path)
+    if not os.path.exists(commit_b_output_path):
+        os.makedirs(commit_b_output_path)
 
     # Build the commands as lists: the tool path may contain spaces (e.g.
     # "/Applications/KiCad 10/..."), so a string split(" ") would break it.
@@ -213,8 +213,8 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
     plot2_cmd = [settings.pcb_plot_prog, "-o", "pcb", board_filename]
 
     if settings.verbose > 0:
-        print("cd", commit1_output_path + ";", " ".join(map(str, plot1_cmd)))
-        print("cd", commit2_output_path + ";", " ".join(map(str, plot2_cmd)))
+        print("cd", commit_a_output_path + ";", " ".join(map(str, plot1_cmd)))
+        print("cd", commit_b_output_path + ";", " ".join(map(str, plot2_cmd)))
 
     if plot_page_frame:
         plot1_cmd.append("-f")
@@ -224,7 +224,7 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
         plot1_cmd.append("-n")
         plot2_cmd.append("-n")
 
-    stdout, stderr = settings.run_cmd(commit1_output_path, plot1_cmd)
+    stdout, stderr = settings.run_cmd(commit_a_output_path, plot1_cmd)
     plot1_stdout = stdout
     plot1_stderr = stderr
 
@@ -232,7 +232,7 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
     if stderr_text:
         print(stderr_text)
 
-    stdout, stderr = settings.run_cmd(commit2_output_path, plot2_cmd)
+    stdout, stderr = settings.run_cmd(commit_b_output_path, plot2_cmd)
     plot2_stdout = stdout
     plot2_stderr = stderr
 
@@ -251,13 +251,13 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
     # Frame plots keep the full-page viewBox, which already matches.
     if not plot_page_frame:
         svg_view_box.align_directories(
-            os.path.join(commit1_output_path, "pcb"),
-            os.path.join(commit2_output_path, "pcb"),
+            os.path.join(commit_a_output_path, "pcb"),
+            os.path.join(commit_b_output_path, "pcb"),
         )
 
-    return commit1_hash, commit2_hash
+    return commit_a_hash, commit_b_hash
 
-def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2, plot_page_frame, filename_with_ids_only=0):
+def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b, plot_page_frame, filename_with_ids_only=0):
     """Hands off required .kicad_pcb files to "plotpcb"
     and generate .svg files. Routine is quick so all
     layers are plotted to svg."""
@@ -272,24 +272,24 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
 
     progress("Exporting SCHs...")
 
-    commit1_hash = "local"
-    commit2_hash = "local"
+    commit_a_hash = "local"
+    commit_b_hash = "local"
 
-    if not commit1 == board_filename:
-        commit1_hash = commit1.split(" ")[0]
+    if not commit_a == board_filename:
+        commit_a_hash = commit_a.split(" ")[0]
 
-    if not commit2 == board_filename:
-        commit2_hash = commit2.split(" ")[0]
+    if not commit_b == board_filename:
+        commit_b_hash = commit_b.split(" ")[0]
 
     # Output folder
-    commit1_output_path = os.path.join(settings.output_dir, commit1_hash)
-    commit2_output_path = os.path.join(settings.output_dir, commit2_hash)
+    commit_a_output_path = os.path.join(settings.output_dir, commit_a_hash)
+    commit_b_output_path = os.path.join(settings.output_dir, commit_b_hash)
 
-    if not os.path.exists(commit1_output_path):
-        os.makedirs(commit1_output_path)
+    if not os.path.exists(commit_a_output_path):
+        os.makedirs(commit_a_output_path)
 
-    if not os.path.exists(commit2_output_path):
-        os.makedirs(commit2_output_path)
+    if not os.path.exists(commit_b_output_path):
+        os.makedirs(commit_b_output_path)
 
     # Build the commands as lists: sch_plot_prog comes from shutil.which and
     # may contain spaces (e.g. "/Applications/KiCad 10/..."), so a string
@@ -298,10 +298,10 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
     plot2_cmd = [settings.sch_plot_prog, "sch", "export", "svg", "--black-and-white", "--no-background-color", "-o", "sch", page_filename]
 
     if settings.verbose > 0:
-        print("cd", commit1_output_path, ";", ' '.join(map(str, plot1_cmd)))
-        print("cd", commit2_output_path, ";", ' '.join(map(str, plot2_cmd)))
+        print("cd", commit_a_output_path, ";", ' '.join(map(str, plot1_cmd)))
+        print("cd", commit_b_output_path, ";", ' '.join(map(str, plot2_cmd)))
 
-    stdout, stderr = settings.run_cmd(commit1_output_path, plot1_cmd)
+    stdout, stderr = settings.run_cmd(commit_a_output_path, plot1_cmd)
     plot1_stdout = stdout
     plot1_stderr = stderr
 
@@ -309,7 +309,7 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
     if stderr_text:
         print(stderr_text)
 
-    stdout, stderr = settings.run_cmd(commit2_output_path, plot2_cmd)
+    stdout, stderr = settings.run_cmd(commit_b_output_path, plot2_cmd)
     plot2_stdout = stdout
     plot2_stderr = stderr
 
@@ -324,7 +324,7 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
     # Schematic SVGs keep the drawing sheet, so they are never cropped to
     # content. Tag them so the triptych frontend knows the board bounds are
     # unknown (see the data-kidiff-view handling in triptych.js).
-    for output_path in (commit1_output_path, commit2_output_path):
+    for output_path in (commit_a_output_path, commit_b_output_path):
         sch_dir = os.path.join(output_path, "sch")
 
         if not os.path.isdir(sch_dir):
@@ -333,7 +333,7 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
         for svg_name in fnmatch.filter(os.listdir(sch_dir), "*.svg"):
             tag_svg_view(os.path.join(sch_dir, svg_name), "page")
 
-    return commit1_hash, commit2_hash
+    return commit_a_hash, commit_b_hash
 
 
 ROOT_SVG_TAG_RE = re.compile(r"<svg\b[^>]*>", re.DOTALL)
@@ -1079,8 +1079,8 @@ def options_summary(args):
 
 def parse_cli_args():
     parser = argparse.ArgumentParser(description="Kicad PCB visual diffs.")
-    parser.add_argument("-a", "--commit1-hash", type=str, help="Commit 1 hash")
-    parser.add_argument("-b", "--commit2-hash", type=str, help="Commit 2 hash")
+    parser.add_argument("-a", type=str, help="Commit A hash")
+    parser.add_argument("-b", type=str, help="Commit B hash")
     parser.add_argument("-g", "--gui", action="store_true", help="Use gui")
     parser.add_argument("-s", "--scm", type=str, help="Select SCM (git, svn, fossil)")
     parser.add_argument(
@@ -1239,8 +1239,8 @@ def collect_inputs(args, icon_path):
     # the cached revision folders without contacting the server.
     needs_artifacts = (
         args.list_commits
-        or args.commit1_hash is None
-        or args.commit2_hash is None
+        or args.a is None
+        or args.b is None
     )
 
     scm_artifacts = []
@@ -1259,7 +1259,7 @@ def collect_inputs(args, icon_path):
     if args.list_commits:
         return {"list_only": True}
 
-    if args.commit1_hash is None or args.commit2_hash is None:
+    if args.a is None or args.b is None:
         print("Displaying commit selection dialog. Awaiting your selection...")
         chosen = launch_commits_dialog(
             icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts
@@ -1268,17 +1268,17 @@ def collect_inputs(args, icon_path):
         if chosen is None or not chosen[0] or not chosen[1]:
             return {"cancelled": "commits"}
 
-        commit1, commit2 = chosen
+        commit_a, commit_b = chosen
 
-    if args.commit1_hash is not None:
-        commit1 = args.commit1_hash
+    if args.a is not None:
+        commit_a = args.a
 
-    if args.commit2_hash is not None:
-        commit2 = args.commit2_hash
+    if args.commit_b_hash is not None:
+        commit_b = args.b
 
     print("")
-    print("Commit 1 (a):", commit1)
-    print("Commit 2 (b):", commit2)
+    print("Commit A (left):", commit_a)
+    print("Commit B (right):", commit_b)
 
     return {
         "kicad_pcb_path": kicad_pcb_path,
@@ -1286,8 +1286,8 @@ def collect_inputs(args, icon_path):
         "scm": scm,
         "repo_path": repo_path,
         "kicad_project_dir": kicad_project_dir,
-        "commit1": commit1,
-        "commit2": commit2,
+        "commit_a": commit_a,
+        "commit_b": commit_b,
     }
 
 
@@ -1316,7 +1316,7 @@ if __name__ == "__main__":
         args.kicad_pcb is None
         or (
             not args.list_commits
-            and (args.commit1_hash is None or args.commit2_hash is None)
+            and (args.a is None or args.b is None)
         )
     )
 
@@ -1344,18 +1344,18 @@ if __name__ == "__main__":
     scm = inputs["scm"]
     repo_path = inputs["repo_path"]
     kicad_project_dir = inputs["kicad_project_dir"]
-    commit1 = inputs["commit1"]
-    commit2 = inputs["commit2"]
+    commit_a = inputs["commit_a"]
+    commit_b = inputs["commit_b"]
 
     page_filename = board_filename.replace(".kicad_pcb", ".kicad_sch")
     kicad_sch_path = kicad_pcb_path.replace(".kicad_pcb", ".kicad_sch")
 
     progress("Fetching revision files...")
-    scm.get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2)
-    commit1, commit2, commit_datetimes = scm.get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2)
+    scm.get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b)
+    commit_a, commit_b, commit_datetimes = scm.get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b)
 
-    output_dir1, output_dir2 = pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2, args.frame, args.numbers)
-    sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2, args.frame, args.numbers)
+    output_dir1, output_dir2 = pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b, args.frame, args.numbers)
+    sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b, args.frame, args.numbers)
 
     generate_assets(repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2)
 

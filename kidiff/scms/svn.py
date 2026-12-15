@@ -11,23 +11,23 @@ from datetime import datetime
 class scm(generic_scm):
 
     @staticmethod
-    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2):
+    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
         """Given two SVN revisions, write out two kicad_pcb files to their respective
         directories (named after the revision number). Returns the date and time of both commits"""
 
-        if scm.is_working_copy(commit1, board_filename):
-            commit1 = board_filename
+        if scm.is_working_copy(commit_a, board_filename):
+            commit_a = board_filename
 
-        if scm.is_working_copy(commit2, board_filename):
-            commit2 = board_filename
+        if scm.is_working_copy(commit_b, board_filename):
+            commit_b = board_filename
 
-        if not commit1 == board_filename:
-            artifact1, *tail = commit1.split(" |")
+        if not commit_a == board_filename:
+            artifact1, *tail = commit_a.split(" |")
         else:
             artifact1 = "local"
 
-        if not commit2 == board_filename:
-            artifact2, *tail = commit2.split(" |")
+        if not commit_b == board_filename:
+            artifact2, *tail = commit_b.split(" |")
         else:
             artifact2 = "local"
 
@@ -47,7 +47,7 @@ class scm(generic_scm):
             repo_path, artifact2, board_subpath, board_filename,
         )
 
-        if (cache1 is None or cache2 is None) and (not commit1 == board_filename) and (not commit2 == board_filename):
+        if (cache1 is None or cache2 is None) and (not commit_a == board_filename) and (not commit_b == board_filename):
             cmd = ["svn", "diff", "--summarize", "-r", artifact1 + ":" + artifact2, prj_path + board_filename,]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
@@ -68,7 +68,7 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        if not commit1 == board_filename:
+        if not commit_a == board_filename:
             if cache1 is not None:
                 time1 = cache1["datetime"]
             else:
@@ -95,7 +95,7 @@ class scm(generic_scm):
             SVNtime1 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
             time1 = SVNdate1 + " " + SVNtime1
 
-        if not commit2 == board_filename:
+        if not commit_b == board_filename:
             if cache2 is not None:
                 time2 = cache2["datetime"]
             else:
@@ -171,22 +171,22 @@ class scm(generic_scm):
                     fout.write(stdout)
     
     @staticmethod
-    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2):
+    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
         """Given two svn commits (in the format returned by the oddly named `get_artefacts`),
         write out two sets of kicad_sch files to their respective directories (named after the
         artifact). Returns the date and time of both commits"""
         
-        if scm.is_working_copy_page(commit1, page_filename):
-            commit1 = page_filename
+        if scm.is_working_copy_page(commit_a, page_filename):
+            commit_a = page_filename
         
-        if scm.is_working_copy_page(commit2, page_filename):
-            commit2 = page_filename
+        if scm.is_working_copy_page(commit_b, page_filename):
+            commit_b = page_filename
         
-        isLocal1 = scm.is_working_copy_page(commit1, page_filename)
-        isLocal2 = scm.is_working_copy_page(commit2, page_filename)
+        isLocal1 = scm.is_working_copy_page(commit_a, page_filename)
+        isLocal2 = scm.is_working_copy_page(commit_b, page_filename)
         
-        rev1 = "local" if isLocal1 else commit1.split(" ")[0]
-        rev2 = "local" if isLocal2 else commit2.split(" ")[0]
+        rev1 = "local" if isLocal1 else commit_a.split(" ")[0]
+        rev2 = "local" if isLocal2 else commit_b.split(" ")[0]
         
         # Fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"

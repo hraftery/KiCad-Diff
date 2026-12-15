@@ -51,7 +51,7 @@ kidiff
 ### Command line help
 
 ```bash
-usage: kidiff [-h] [-a COMMIT1_HASH] [-b COMMIT2_HASH] [-g] [-s SCM] [-d DISPLAY] [-p PORT] [-w] [--no-browser] [-v] [-o OUTPUT_DIR] [-l] [-f] [PCB_FILE_PATH]
+usage: kidiff [-h] [-a COMMIT_A_HASH] [-b COMMIT_B_HASH] [-g] [-s SCM] [-d DISPLAY] [-p PORT] [-w] [--no-browser] [-v] [-o OUTPUT_DIR] [-l] [-f] [PCB_FILE_PATH]
 
 Kicad visual diffs.
 
@@ -60,10 +60,8 @@ positional arguments:
 
 optional arguments:
   -h, --help            Show this help message and exit
-  -a COMMIT1_HASH, --commit1-hash COMMIT1_HASH
-                        Commit 1 hash
-  -b COMMIT2_HASH, --commit2-hash COMMIT2_HASH
-                        Commit 2 hash
+  -a COMMIT_A_HASH      Commit A hash
+  -b COMMIT_B_HASH      Commit B hash
   -g, --gui             Use gui
   -s SCM, --scm SCM     Select SCM (git, svn, fossil)
   -p PORT, --port PORT  Set webserver port
@@ -105,16 +103,16 @@ plot_kicad_pcb board.kicad_pcb
 
 By default `kidiff` automatically starts a webserver and opens a browser window to visualise the results. The main page shows:
 
-- A table of side-by-side meta data and project statistics. Commit 1 is on the left and commit 2 on the right.
-- A clickable gallery of individual schematic sheets and board layers. A preview of commit 1, is shown in the gallery tile.
-  - If commit 1 and commit 2 are identical for that sheet/layer, `(=)` is shown in the caption to indicate they are equal.
+- A table of side-by-side meta data and project statistics. Commit A is on the left and commit B on the right.
+- A clickable gallery of individual schematic sheets and board layers. A preview of commit A, is shown in the gallery tile.
+  - If commit A and commit B are identical for that sheet/layer, `(=)` is shown in the caption to indicate they are equal.
   - Board layers are drawn in the colour of that layer as defined in KiCad.
 
 Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 
-- Commit 1 and commit 2 overlaid and blended, so that equivalent sections are drawn in grey, sections unique to commit 1 are drawn in red, and sections unique to commit 2 are drawn in cyan.
-- Commit 1 (the "before" view) in its own frame, in red.
-- Commit 2 (the "after view) in its own frame, in cyan.
+- Commit A and commit B overlaid and blended, so that equivalent sections are drawn in grey, sections unique to commit A are drawn in red, and sections unique to commit B are drawn in cyan.
+- Commit A (the "before" view) in its own frame, in red.
+- Commit B (the "after view) in its own frame, in cyan.
 - A table of differences, grouped by category.
   - If there are no differences for that category, `(=)` is shown in the tab name to indicate they are equal.
 
@@ -140,7 +138,6 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
   Triptych view
   <br>
 </p>
-
 
 <p align="center">
   <img src="docs/modules.png" width="850" alt="Attributes Diff">

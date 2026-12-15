@@ -10,23 +10,23 @@ from scms.generic import scm as generic_scm
 class scm(generic_scm):
 
     @staticmethod
-    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2):
+    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
         """Given two Fossil artifacts, write out two kicad_pcb files to their respective
         directories (named after the artifacts). Returns the date and time of both commits"""
 
-        if scm.is_working_copy(commit1, board_filename):
-            commit1 = board_filename
+        if scm.is_working_copy(commit_a, board_filename):
+            commit_a = board_filename
 
-        if scm.is_working_copy(commit2, board_filename):
-            commit2 = board_filename
+        if scm.is_working_copy(commit_b, board_filename):
+            commit_b = board_filename
 
-        if not commit1 == board_filename:
-            artifact1 = commit1[:6]
+        if not commit_a == board_filename:
+            artifact1 = commit_a[:6]
         else:
             artifact1 = "local"
 
-        if not commit2 == board_filename:
-            artifact2 = commit2[:6]
+        if not commit_b == board_filename:
+            artifact2 = commit_b[:6]
         else:
             artifact2 = "local"
 
@@ -46,7 +46,7 @@ class scm(generic_scm):
             repo_path, artifact2, fossilPath, board_filename,
         )
 
-        if (cache1 is None or cache2 is None) and (not commit1 == board_filename) and (not commit2 == board_filename):
+        if (cache1 is None or cache2 is None) and (not commit_a == board_filename) and (not commit_b == board_filename):
 
             cmd = ["fossil", "diff", "--brief", "-r", artifact1, "--to", artifact2]
 
@@ -68,7 +68,7 @@ class scm(generic_scm):
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        if not commit1 == board_filename:
+        if not commit_a == board_filename:
             if cache1 is not None:
                 dateDiff1, timeDiff1 = cache1["datetime"].split(" ")
             else:
@@ -112,7 +112,7 @@ class scm(generic_scm):
             dateDiff1 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
             timeDiff1 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
 
-        if not commit2 == board_filename:
+        if not commit_b == board_filename:
             if cache2 is not None:
                 dateDiff2, timeDiff2 = cache2["datetime"].split(" ")
             else:

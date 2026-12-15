@@ -124,11 +124,11 @@ class scm:
             json.dump(manifest, handle, indent=2, sort_keys=True)
 
     @staticmethod
-    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit1, commit2):
+    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
         pass
 
     @staticmethod
-    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit1, commit2):
+    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
         pass
 
     @staticmethod
