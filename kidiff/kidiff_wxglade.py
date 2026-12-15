@@ -25,17 +25,11 @@ class CommitsDialog(wx.Dialog):
         sizer_3 = wx.BoxSizer(wx.VERTICAL)
         sizer_1.Add(sizer_3, 1, wx.ALL | wx.EXPAND, 4)
 
-        self.main_group = wx.StaticBoxSizer(wx.StaticBox(self, wx.ID_ANY, "GIT Repository"), wx.VERTICAL)
-        sizer_3.Add(self.main_group, 1, wx.ALL | wx.EXPAND, 6)
-
         sizer_5 = wx.BoxSizer(wx.VERTICAL)
-        self.main_group.Add(sizer_5, 1, wx.ALL | wx.EXPAND, 4)
+        sizer_3.Add(sizer_5, 1, wx.ALL | wx.EXPAND, 4)
 
-        self.board_path = wx.StaticText(self, wx.ID_ANY, "/kicad/project/path/board.kicad_pcb")
-        sizer_5.Add(self.board_path, 0, wx.ALL, 4)
-
-        sizer_6 = wx.StaticBoxSizer(wx.StaticBox(self, wx.ID_ANY, "Commits"), wx.HORIZONTAL)
-        sizer_5.Add(sizer_6, 1, wx.ALL | wx.EXPAND, 4)
+        self.click_hint = wx.StaticText(self, wx.ID_ANY, "Left-click to select the left commit (red).\nRight-click to select the right commit (cyan).")
+        sizer_5.Add(self.click_hint, 0, wx.ALL, 4)
 
         width = 700
         height = 360
@@ -45,11 +39,14 @@ class CommitsDialog(wx.Dialog):
         self.commits_list.SetFont(wx.Font(10, wx.FONTFAMILY_MODERN, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, 0, ""))
         self.commits_list.AppendColumn("#", format=wx.LIST_FORMAT_LEFT, width=25)
         self.commits_list.AppendColumn("Commits", format=wx.LIST_FORMAT_LEFT, width=width)
-        sizer_6.Add(self.commits_list, 1, wx.ALL | wx.EXPAND, 4)
+        sizer_5.Add(self.commits_list, 1, wx.ALL | wx.EXPAND, 4)
+        
+        self.board_path = wx.StaticText(self, wx.ID_ANY, "Board path: /kicad/project/path/board.kicad_pcb")
+        sizer_5.Add(self.board_path, 0, wx.ALL, 4)
 
-        self.click_hint = wx.StaticText(self, wx.ID_ANY, "Left-click to select the left commit (red). Right-click to select the right commit (cyan).")
-        sizer_5.Add(self.click_hint, 0, wx.ALL, 4)
-
+        self.scm_type = wx.StaticText(self, wx.ID_ANY, "SCM type: git")
+        sizer_5.Add(self.scm_type, 0, wx.ALL, 4)
+        
         sizer_2 = wx.StdDialogButtonSizer()
         sizer_1.Add(sizer_2, 0, wx.ALIGN_RIGHT | wx.BOTTOM | wx.RIGHT, 11)
 

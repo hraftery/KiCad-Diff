@@ -1273,7 +1273,7 @@ def collect_inputs(args, icon_path):
     if args.a is not None:
         commit_a = args.a
 
-    if args.commit_b_hash is not None:
+    if args.b is not None:
         commit_b = args.b
 
     print("")

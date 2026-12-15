@@ -83,11 +83,11 @@ class commits_dialog(object):
         _icon.CopyFromBitmap(wx.Bitmap(icon_path, wx.BITMAP_TYPE_ANY))
         dialog.SetIcon(_icon)
 
-        dialog.main_group.StaticBox.SetLabel(scm_name + " Repository")
         if kicad_project_dir == ".":
             kicad_project_dir=""
-        dialog.board_path.SetLabel(os.path.join(repo_path, kicad_project_dir, board_filename))
-
+        dialog.board_path.SetLabel("Board path: " + os.path.join(repo_path, kicad_project_dir, board_filename))
+        dialog.scm_type.SetLabel("SCM type: " + scm_name)
+        
         self.commits_list = dialog.commits_list
         for i, artifact in enumerate(scm_artifacts):
             self.commits_list.InsertItem(i, str(i))
