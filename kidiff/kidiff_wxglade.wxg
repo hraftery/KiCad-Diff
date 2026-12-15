@@ -46,13 +46,13 @@
                                         <flag>wxALL|wxEXPAND</flag>
                                         <object class="wxStaticBoxSizer" name="sizer_6" base="EditStaticBoxSizer">
                                             <orient>wxHORIZONTAL</orient>
-                                            <label>Commit 1 (a)</label>
+                                            <label>Commits</label>
                                             <object class="sizeritem">
                                                 <option>1</option>
                                                 <border>4</border>
                                                 <flag>wxALL|wxEXPAND</flag>
-                                                <object class="wxListCtrl" name="commits_list_1" base="EditListCtrl">
-                                                    <size>761, 162</size>
+                                                <object class="wxListCtrl" name="commits_list" base="EditListCtrl">
+                                                    <size>761, 360</size>
                                                     <font>
                                                         <size>10</size>
                                                         <family>modern</family>
@@ -61,7 +61,7 @@
                                                         <underlined>0</underlined>
                                                         <face />
                                                     </font>
-                                                    <style>wxLC_REPORT|wxLC_ALIGN_LEFT|wxLC_SINGLE_SEL|wxLC_SORT_DESCENDING|wxLC_HRULES|wxBORDER_DEFAULT</style>
+                                                    <style>wxLC_REPORT|wxLC_ALIGN_LEFT|wxLC_SINGLE_SEL|wxLC_HRULES|wxBORDER_DEFAULT</style>
                                                     <columns>
                                                         <column size="25">#</column>
                                                         <column size="1000">Commits</column>
@@ -72,34 +72,12 @@
                                         </object>
                                     </object>
                                     <object class="sizeritem">
-                                        <option>1</option>
+                                        <option>0</option>
                                         <border>4</border>
-                                        <flag>wxALL|wxEXPAND</flag>
-                                        <object class="wxStaticBoxSizer" name="sizer_7" base="EditStaticBoxSizer">
-                                            <orient>wxHORIZONTAL</orient>
-                                            <label>Commit 2 (b)</label>
-                                            <object class="sizeritem">
-                                                <option>1</option>
-                                                <border>4</border>
-                                                <flag>wxALL|wxEXPAND</flag>
-                                                <object class="wxListCtrl" name="commits_list_2" base="EditListCtrl">
-                                                    <size>761, 162</size>
-                                                    <font>
-                                                        <size>10</size>
-                                                        <family>modern</family>
-                                                        <style>normal</style>
-                                                        <weight>normal</weight>
-                                                        <underlined>0</underlined>
-                                                        <face />
-                                                    </font>
-                                                    <style>wxLC_REPORT|wxLC_SINGLE_SEL|wxLC_HRULES|wxBORDER_DEFAULT</style>
-                                                    <columns>
-                                                        <column size="25">#</column>
-                                                        <column size="1000">Commits</column>
-                                                    </columns>
-                                                    <rows_number>1</rows_number>
-                                                </object>
-                                            </object>
+                                        <flag>wxALL</flag>
+                                        <object class="wxStaticText" name="click_hint" base="EditStaticText">
+                                            <label>Left-click to select the left commit (red). Right-click to select the right commit (cyan).</label>
+                                            <attribute>1</attribute>
                                         </object>
                                     </object>
                                 </object>

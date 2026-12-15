@@ -34,28 +34,21 @@ class CommitsDialog(wx.Dialog):
         self.board_path = wx.StaticText(self, wx.ID_ANY, "/kicad/project/path/board.kicad_pcb")
         sizer_5.Add(self.board_path, 0, wx.ALL, 4)
 
-        sizer_6 = wx.StaticBoxSizer(wx.StaticBox(self, wx.ID_ANY, "Commit 1 (a)"), wx.HORIZONTAL)
+        sizer_6 = wx.StaticBoxSizer(wx.StaticBox(self, wx.ID_ANY, "Commits"), wx.HORIZONTAL)
         sizer_5.Add(sizer_6, 1, wx.ALL | wx.EXPAND, 4)
 
         width = 700
-        height = 280
+        height = 360
 
-        self.commits_list_1 = wx.ListCtrl(self, wx.ID_ANY, style=wx.BORDER_DEFAULT | wx.LC_ALIGN_LEFT | wx.LC_HRULES | wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_SORT_DESCENDING)
-        self.commits_list_1.SetMinSize((width, height))
-        self.commits_list_1.SetFont(wx.Font(10, wx.FONTFAMILY_MODERN, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, 0, ""))
-        self.commits_list_1.AppendColumn("#", format=wx.LIST_FORMAT_LEFT, width=25)
-        self.commits_list_1.AppendColumn("Commits", format=wx.LIST_FORMAT_LEFT, width=width)
-        sizer_6.Add(self.commits_list_1, 1, wx.ALL | wx.EXPAND, 4)
+        self.commits_list = wx.ListCtrl(self, wx.ID_ANY, style=wx.BORDER_DEFAULT | wx.LC_ALIGN_LEFT | wx.LC_HRULES | wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.commits_list.SetMinSize((width, height))
+        self.commits_list.SetFont(wx.Font(10, wx.FONTFAMILY_MODERN, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, 0, ""))
+        self.commits_list.AppendColumn("#", format=wx.LIST_FORMAT_LEFT, width=25)
+        self.commits_list.AppendColumn("Commits", format=wx.LIST_FORMAT_LEFT, width=width)
+        sizer_6.Add(self.commits_list, 1, wx.ALL | wx.EXPAND, 4)
 
-        sizer_7 = wx.StaticBoxSizer(wx.StaticBox(self, wx.ID_ANY, "Commit 2 (b)"), wx.HORIZONTAL)
-        sizer_5.Add(sizer_7, 1, wx.ALL | wx.EXPAND, 4)
-
-        self.commits_list_2 = wx.ListCtrl(self, wx.ID_ANY, style=wx.BORDER_DEFAULT | wx.LC_HRULES | wx.LC_REPORT | wx.LC_SINGLE_SEL)
-        self.commits_list_2.SetMinSize((width, height))
-        self.commits_list_2.SetFont(wx.Font(10, wx.FONTFAMILY_MODERN, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, 0, ""))
-        self.commits_list_2.AppendColumn("#", format=wx.LIST_FORMAT_LEFT, width=25)
-        self.commits_list_2.AppendColumn("Commits", format=wx.LIST_FORMAT_LEFT, width=width)
-        sizer_7.Add(self.commits_list_2, 1, wx.ALL | wx.EXPAND, 4)
+        self.click_hint = wx.StaticText(self, wx.ID_ANY, "Left-click to select the left commit (red). Right-click to select the right commit (cyan).")
+        sizer_5.Add(self.click_hint, 0, wx.ALL, 4)
 
         sizer_2 = wx.StdDialogButtonSizer()
         sizer_1.Add(sizer_2, 0, wx.ALIGN_RIGHT | wx.BOTTOM | wx.RIGHT, 11)
