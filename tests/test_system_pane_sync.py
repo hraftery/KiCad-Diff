@@ -82,8 +82,8 @@ _NORMALIZED_VIEWS = """
 async () => {
     const panes = [
         {pz: pan_zoom_diff, selector: '#svg-compo-diff image'},
-        {pz: pan_zoom_hash1, selector: '#hash1_image image'},
-        {pz: pan_zoom_hash2, selector: '#hash2_image image'},
+        {pz: pan_zoom_hash1, selector: '#svg-img1-id image'},
+        {pz: pan_zoom_hash2, selector: '#svg-img2-id image'},
     ];
 
     const views = [];

@@ -33,51 +33,36 @@
                      are not complements.
 
                      The two revisions are encoded into red/green ink channels
-                     with blend modes (white base, multiply the image, difference
-                     with white, multiply by red or green), not per-image SVG
-                     filters: svg-pan-zoom transforms the inner viewport, and
+                     with blend modes (colour base, multiply the image, difference
+                     with the same colour), not per-image SVG filters:
+                     svg-pan-zoom transforms the inner viewport, and
                      WebKit/Firefox rasterise a filtered element before scaling
                      it, so zoomed images went blank or pixelated. f-diff sits on
                      the untransformed outer group with a fixed viewport-region
                      filter, so only the geometry inside it is scaled. -->
                 <defs>
-                <!-- SourceGraphic is (ink1, ink2, 0). Shared ink is
-                     min(ink1, ink2); the final matrix maps
-                     (ink1, ink2, shared) to
+                <!-- SourceGraphic is (ink1, ink2, 0). Swap R/G and darken
+                     against the original so both channels become
+                     min(ink1, ink2); sharedb moves that shared value into
+                     blue, and the arithmetic composite packs
+                     (ink1, ink2, shared). The final matrix maps that to
                      paper + ink1*(red-paper) + ink2*(cyan-paper)
                      + shared*(grey-red-cyan+paper), with grey at 0.5.
                      One-sided ink reaches the .tbl/.tbr header hues;
                      equal ink stays on the paper-to-grey line. -->
                 <filter id="f-diff" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-                <feColorMatrix in="SourceGraphic" result="ink1" type="matrix"
-                values="1 0 0 0 0
-                1 0 0 0 0
-                1 0 0 0 0
-                0 0 0 0 1" />
-                <feColorMatrix in="SourceGraphic" result="ink2" type="matrix"
+                <feColorMatrix in="SourceGraphic" result="swapped" type="matrix"
                 values="0 1 0 0 0
-                0 1 0 0 0
-                0 1 0 0 0
-                0 0 0 0 1" />
-                <feBlend in="ink1" in2="ink2" mode="darken" result="shared" />
-                <feColorMatrix in="ink1" result="ink1r" type="matrix"
-                values="1 0 0 0 0
+                1 0 0 0 0
                 0 0 0 0 0
-                0 0 0 0 0
-                0 0 0 0 1" />
-                <feColorMatrix in="ink2" result="ink2g" type="matrix"
-                values="0 0 0 0 0
-                0 1 0 0 0
-                0 0 0 0 0
-                0 0 0 0 1" />
+                0 0 0 1 0" />
+                <feBlend in="SourceGraphic" in2="swapped" mode="darken" result="shared" />
                 <feColorMatrix in="shared" result="sharedb" type="matrix"
                 values="0 0 0 0 0
                 0 0 0 0 0
-                0 0 1 0 0
+                1 0 0 0 0
                 0 0 0 0 1" />
-                <feComposite in="ink1r" in2="ink2g" operator="arithmetic"
-                k1="0" k2="1" k3="1" k4="0" result="packed12" />
-                <feComposite in="packed12" in2="sharedb" operator="arithmetic"
+                <feComposite in="SourceGraphic" in2="sharedb" operator="arithmetic"
                 k1="0" k2="1" k3="1" k4="0" result="packed" />
                 <feColorMatrix id="c-diff" in="packed" type="matrix"
                 values="0.6314  0.2431 -0.5471 0 0.1725
@@ -85,27 +70,45 @@
                 0.0039  0.6549 -0.3510 0 0.1922
                 0       0       0      0 1" />
                 </filter>
+                <!-- Side-by-side panes each map ink to their header colour on
+                     the pane background. ink = A - (R+G+B)/3, so black ink is
+                     1 and both white knockouts and the transparent page are 0;
+                     out = bg + ink*(header - bg), which keeps a via drill a
+                     hole (an invert-based CSS filter maps white to a colour). -->
+                <filter id="sbs-rev1" color-interpolation-filters="sRGB">
+                    <feColorMatrix type="matrix"
+                        values="-0.22353 -0.22353 -0.22353 0.67059 0.13333
+                                -0.02745 -0.02745 -0.02745 0.08235 0.13333
+                                -0.02092 -0.02092 -0.02092 0.06275 0.13333
+                                0        0        0        1       0" />
+                </filter>
+                <filter id="sbs-rev2" color-interpolation-filters="sRGB">
+                    <feColorMatrix type="matrix"
+                        values="-0.09412 -0.09412 -0.09412 0.28235 0.13333
+                                -0.21699 -0.21699 -0.21699 0.65098 0.13333
+                                -0.23791 -0.23791 -0.23791 0.71373 0.13333
+                                0        0        0        1       0" />
+                </filter>
                 </defs>
                 <g filter="url(#f-diff)">
-                    <g class="svg-pan-zoom_diff-viewport">
-                        <!-- Multiply puts black ink on a white background as
-                             (1 - ink); difference with white turns that back
-                             into ink; multiply by the channel colour leaves
-                             (ink, 0, 0) for revision 1 (or (0, ink, 0) for
-                             revision 2), opaque. Isolation keeps each
-                             revision's stack separate before compo2's lighten
-                             blend combines (ink1, 0, 0) and (0, ink2, 0). -->
+                    <g class="svg-pan-zoom_viewport">
+                        <!-- Multiply puts black ink on a white/coloured base as
+                             (base - ink); difference with the same base turns
+                             that into ink on the chosen channel. KiCad plots
+                             only black ink on transparent/white, so the red
+                             channel gives the same ink amount as the mean of
+                             R/G/B. Isolation keeps each revision's stack
+                             separate before compo2's lighten blend combines
+                             (ink1, 0, 0) and (0, ink2, 0). -->
                         <g id="compo1" style="isolation: isolate">
-                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" />
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FF0000" />
                             <image x="0" y="0" height="100%" width="100%" style="mix-blend-mode: multiply" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('compo1');"/>
-                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" style="mix-blend-mode: difference" />
-                            <rect x="0" y="0" width="100%" height="100%" fill="#FF0000" style="mix-blend-mode: multiply" />
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FF0000" style="mix-blend-mode: difference" />
                         </g>
                         <g id="compo2" style="isolation: isolate; mix-blend-mode: lighten">
-                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" />
+                            <rect x="0" y="0" width="100%" height="100%" fill="#00FF00" />
                             <image x="0" y="0" height="100%" width="100%" style="mix-blend-mode: multiply" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('compo2');"/>
-                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" style="mix-blend-mode: difference" />
-                            <rect x="0" y="0" width="100%" height="100%" fill="#00FF00" style="mix-blend-mode: multiply" />
+                            <rect x="0" y="0" width="100%" height="100%" fill="#00FF00" style="mix-blend-mode: difference" />
                         </g>
                     </g>
                 </g>
@@ -141,42 +144,18 @@
             </button>
         </div>
     </div>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <defs>
-            <!-- One matrix per pane. ink = A - (R+G+B)/3, so black ink is 1
-                 and both white knockouts and the transparent page are 0. Each
-                 writes bg + ink*(header - bg): the revision colour on the ink,
-                 the page colour everywhere else. This keeps a via's white
-                 drill a hole instead of colouring it, which an invert-based
-                 CSS filter cannot do (it maps white onto a colour too). -->
-            <filter id="sbs-rev1" color-interpolation-filters="sRGB">
-                <feColorMatrix type="matrix"
-                    values="-0.22353 -0.22353 -0.22353 0.67059 0.13333
-                            -0.02745 -0.02745 -0.02745 0.08235 0.13333
-                            -0.02092 -0.02092 -0.02092 0.06275 0.13333
-                            0        0        0        1       0" />
-            </filter>
-            <filter id="sbs-rev2" color-interpolation-filters="sRGB">
-                <feColorMatrix type="matrix"
-                    values="-0.09412 -0.09412 -0.09412 0.28235 0.13333
-                            -0.21699 -0.21699 -0.21699 0.65098 0.13333
-                            -0.23791 -0.23791 -0.23791 0.71373 0.13333
-                            0        0        0        1       0" />
-            </filter>
-        </defs>
-    </svg>
     <div id="sbs-container" style="position:relative; width: 100%; background-color: #222; text-align: center; display: flex;">
         <!-- Each revision is run through its matrix above, so ink lands on the
-             red/cyan table-header colours and knockouts on the page colour. -->
+             red/cyan table-header colours and knockouts on the page colour.
+             The filter stays on the untransformed root SVG; svg-pan-zoom
+             transforms a group inside it. -->
         <div id="image1-container" style="border: 1px solid #555; width: 50%; height: 300px">
             <div style="background: rgba(255, 0, 0, 0.0); z-index: 10; position: absolute; padding-left: 10px" class="subtitle">{hash1}</div>
             <div style="width: 100%; height: 300px">
                 <svg id="svg-img1-id" filter="url(#sbs-rev1)" xmlns="http://www.w3.org/2000/svg"
                     style="display: inline; width: 100%; min-width: 100%; max-width: 100%; height: 100%; min-height: 100%; max-height: 100%;"
                     version="1.1">
-                    <svg id="hash1_image">
-                        <image x="0" y="0" height="100%" width="100%" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img1-id');"/>
-                    </svg>
+                    <image x="0" y="0" height="100%" width="100%" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img1-id');"/>
                 </svg>
             </div>
         </div>
@@ -186,9 +165,7 @@
                 <svg id="svg-img2-id" filter="url(#sbs-rev2)" xmlns="http://www.w3.org/2000/svg" style="display: inline; width: 100%; min-width: 100%; max-width: 100%;
                     height: 100%; min-height: 100%; max-height: 100%;"
                     version="1.1">
-                    <svg id="hash2_image">
-                        <image x="0" y="0" height="100%" width="100%" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img2-id');"/>
-                    </svg>
+                    <image x="0" y="0" height="100%" width="100%" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('svg-img2-id');"/>
                 </svg>
             </div>
         </div>

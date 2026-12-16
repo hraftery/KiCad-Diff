@@ -845,8 +845,8 @@ window.onkeydown = function(e)
 window.onload = function()
 {
     document.getElementById('svg-compo-diff').style.visibility = "hidden";
-    document.getElementById('hash1_image').style.visibility = "hidden";
-    document.getElementById('hash2_image').style.visibility = "hidden";
+    document.getElementById('svg-img1-id').style.visibility = "hidden";
+    document.getElementById('svg-img2-id').style.visibility = "hidden";
 
     pan_zoom_diff = svgPanZoom(
         '#svg-compo-diff', {
@@ -862,8 +862,7 @@ window.onload = function()
             maxZoom: 20,
             zoomScaleSensitivity: ZOOM_SCALE_SENSITIVITY,
             fit: false,
-            viewportSelector: '.svg-pan-zoom_diff-viewport',
-            eventsListenerElement: document.querySelector('#svg-compo-diff .svg-pan-zoom_diff-viewport')
+            eventsListenerElement: document.querySelector('#svg-compo-diff .svg-pan-zoom_viewport')
         }
     );
 
@@ -924,7 +923,7 @@ window.onload = function()
     //==========================================================
 
     pan_zoom_hash1 = svgPanZoom(
-        '#hash1_image', {
+        '#svg-img1-id', {
             zoomEnabled: true,
             center: true,
             // Same limits as the diff pane so a synced view is never clamped
@@ -944,15 +943,14 @@ window.onload = function()
     pan_zoom_hash1.setOnZoom(function(level) { broadcast_pane_view(1); });
     pan_zoom_hash1.setOnPan(function(point) { broadcast_pane_view(1); });
 
-    // Listener on the outer SVG; wheel events on the inner panes' images
-    // bubble up to it.
+    // Listener on the root SVG; wheel events on the image bubble up to it.
     install_wheel_input(document.getElementById('svg-img1-id'), pan_zoom_hash1);
 
 
     //==========================================================
 
     pan_zoom_hash2 = svgPanZoom(
-        '#hash2_image', {
+        '#svg-img2-id', {
             zoomEnabled: true,
             center: true,
             minZoom: 0.1,
@@ -981,13 +979,13 @@ window.onload = function()
     // either one represents its content mapping.
     pane_views = [
         {pan_zoom: pan_zoom_diff, image: document.querySelector('#svg-compo-diff image')},
-        {pan_zoom: pan_zoom_hash1, image: document.querySelector('#hash1_image image')},
-        {pan_zoom: pan_zoom_hash2, image: document.querySelector('#hash2_image image')},
+        {pan_zoom: pan_zoom_hash1, image: document.querySelector('#svg-img1-id image')},
+        {pan_zoom: pan_zoom_hash2, image: document.querySelector('#svg-img2-id image')},
     ];
 
     document.getElementById('svg-compo-diff').style.visibility = "visible";
-    document.getElementById('hash1_image').style.visibility = "visible";
-    document.getElementById('hash2_image').style.visibility = "visible";
+    document.getElementById('svg-img1-id').style.visibility = "visible";
+    document.getElementById('svg-img2-id').style.visibility = "visible";
 
     // The region rail is independent of the pan/zoom state; build it now
     // that the page regions exist.

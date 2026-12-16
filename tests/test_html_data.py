@@ -141,22 +141,21 @@ def test_overlay_keeps_grey_midpoint_at_header_extremes():
     assert '<filter id="f2"' not in template
 
     # The filtered group is outside the zoomed viewport, and the viewport
-    # class is explicit so svg-pan-zoom never reuses the filtered group as
-    # the transform target.
+    # uses svg-pan-zoom's default selector so the library never reuses the
+    # filtered group as the transform target.
     outer = template.split('filter="url(#f-diff)"', 1)[1]
     assert re.search(
-        r'<g[^>]*filter="url\(#f-diff\)"[^>]*>\s*<g class="svg-pan-zoom_diff-viewport">',
+        r'<g[^>]*filter="url\(#f-diff\)"[^>]*>\s*<g class="svg-pan-zoom_viewport">',
         template,
     ), outer[:300]
-    viewport = template.split('<g class="svg-pan-zoom_diff-viewport">', 1)[1]
+    viewport = template.split('<g class="svg-pan-zoom_viewport">', 1)[1]
     viewport = viewport.split('</svg>', 1)[0]
     assert 'filter=' not in viewport
     assert '<filter' not in viewport
 
-    # Each revision first turns its image into an opaque ink mask:
-    #   white backdrop + image(multiply) -> grey (1 - ink);
-    #   white(difference)                -> grey ink;
-    #   red/green(multiply)              -> (ink, 0, 0) / (0, ink, 0).
+    # Each revision turns its image into an opaque ink mask on its colour:
+    #   red/green backdrop + image(multiply) -> backdrop * (1 - ink);
+    #   same colour(difference)             -> (ink, 0, 0) / (0, ink, 0).
     # compo2's lighten blend then combines them to (ink1, ink2, 0).
     compo1 = re.search(r'<g id="compo1"[^>]*>(.*?)</g>', template, re.S)
     compo2 = re.search(r'<g id="compo2"[^>]*>(.*?)</g>', template, re.S)
@@ -164,11 +163,14 @@ def test_overlay_keeps_grey_midpoint_at_header_extremes():
     assert 'style="isolation: isolate"' in template
     assert 'style="isolation: isolate; mix-blend-mode: lighten"' in template
     for block, colour in ((compo1.group(1), "#FF0000"), (compo2.group(1), "#00FF00")):
-        assert block.count("mix-blend-mode: multiply") == 2, block
-        assert 'fill="#FFFFFF"' in block, block
-        assert 'style="mix-blend-mode: difference"' in block, block
-        assert 'fill="%s" style="mix-blend-mode: multiply"' % colour in block, block
-        assert 'style="mix-blend-mode: multiply"' in block, block
+        assert re.search(
+            r'<rect[^>]*fill="%s"[^>]*/>\s*'
+            r'<image[^>]*style="mix-blend-mode: multiply"[^>]*/>\s*'
+            r'<rect[^>]*fill="%s"[^>]*style="mix-blend-mode: difference"[^>]*/>'
+            % (colour, colour),
+            block,
+        ), block
+        assert block.count("mix-blend-mode") == 2, block
         assert 'filter=' not in block, block
 
     # The matrix is the CSS colours, not a second copy of the constants:
@@ -262,6 +264,10 @@ def test_side_by_side_panes_use_header_coloured_ink_filters():
     assert right and 'filter="url(#sbs-rev2)"' in right.group(0), right
     assert "layer_class" not in left.group(0)
     assert "layer_class" not in right.group(0)
+    # The images sit directly under the filtered root SVG; svg-pan-zoom adds
+    # the transform group inside it, leaving the filter fixed.
+    assert '<svg id="hash1_image"' not in template
+    assert '<svg id="hash2_image"' not in template
 
     background = _sbs_background()
     black = (0.0, 0.0, 0.0, 1.0)
