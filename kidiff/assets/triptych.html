@@ -27,78 +27,86 @@
     <div id="compo-container" style="width: 100%; height: 600px; position: relative;">
         <div style="position: absolute; width: 100%; height: inherit;">
             <svg id="svg-compo-diff" xmlns="http://www.w3.org/2000/svg" style="display: inline; width: inherit; min-width: inherit; max-width: inherit; height: inherit; min-height: inherit; max-height: inherit;" version="1.1">
-                <!-- f1/f2 only encode ink (A - (R+G+B)/3) into separate
-                     channels. compo2 lighten-blends so the group holds
-                     (ink1, ink2). f-diff then paints one-sided ink with the
-                     table-header hues and shared ink with neutral grey.
-                     Averaging the header hues themselves would tint that
-                     midpoint, because those hues are not complements. -->
+                <!-- f-diff paints one-sided ink with the table-header hues and
+                     shared ink with neutral grey. Averaging the header hues
+                     themselves would tint that midpoint, because those hues
+                     are not complements.
+
+                     The two revisions are encoded into red/green ink channels
+                     with blend modes (white base, multiply the image, difference
+                     with white, multiply by red or green), not per-image SVG
+                     filters: svg-pan-zoom transforms the inner viewport, and
+                     WebKit/Firefox rasterise a filtered element before scaling
+                     it, so zoomed images went blank or pixelated. f-diff sits on
+                     the untransformed outer group with a fixed viewport-region
+                     filter, so only the geometry inside it is scaled. -->
+                <defs>
+                <!-- SourceGraphic is (ink1, ink2, 0). Shared ink is
+                     min(ink1, ink2); the final matrix maps
+                     (ink1, ink2, shared) to
+                     paper + ink1*(red-paper) + ink2*(cyan-paper)
+                     + shared*(grey-red-cyan+paper), with grey at 0.5.
+                     One-sided ink reaches the .tbl/.tbr header hues;
+                     equal ink stays on the paper-to-grey line. -->
+                <filter id="f-diff" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+                <feColorMatrix in="SourceGraphic" result="ink1" type="matrix"
+                values="1 0 0 0 0
+                1 0 0 0 0
+                1 0 0 0 0
+                0 0 0 0 1" />
+                <feColorMatrix in="SourceGraphic" result="ink2" type="matrix"
+                values="0 1 0 0 0
+                0 1 0 0 0
+                0 1 0 0 0
+                0 0 0 0 1" />
+                <feBlend in="ink1" in2="ink2" mode="darken" result="shared" />
+                <feColorMatrix in="ink1" result="ink1r" type="matrix"
+                values="1 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0 0
+                0 0 0 0 1" />
+                <feColorMatrix in="ink2" result="ink2g" type="matrix"
+                values="0 0 0 0 0
+                0 1 0 0 0
+                0 0 0 0 0
+                0 0 0 0 1" />
+                <feColorMatrix in="shared" result="sharedb" type="matrix"
+                values="0 0 0 0 0
+                0 0 0 0 0
+                0 0 1 0 0
+                0 0 0 0 1" />
+                <feComposite in="ink1r" in2="ink2g" operator="arithmetic"
+                k1="0" k2="1" k3="1" k4="0" result="packed12" />
+                <feComposite in="packed12" in2="sharedb" operator="arithmetic"
+                k1="0" k2="1" k3="1" k4="0" result="packed" />
+                <feColorMatrix id="c-diff" in="packed" type="matrix"
+                values="0.6314  0.2431 -0.5471 0 0.1725
+                0.0275  0.5961 -0.3118 0 0.1882
+                0.0039  0.6549 -0.3510 0 0.1922
+                0       0       0      0 1" />
+                </filter>
+                </defs>
                 <g filter="url(#f-diff)">
-                    <defs>
-                    <filter id="f1" color-interpolation-filters="sRGB">
-                    <feColorMatrix id="c1" type="matrix"
-                    values="-0.333333 -0.333333 -0.333333 1 0
-                    0         0         0         0 0
-                    0         0         0         0 0
-                    0         0         0         0 1" />
-                    </filter>
-                    <filter id="f2" color-interpolation-filters="sRGB">
-                    <feColorMatrix id="c2" type="matrix"
-                    values="0         0         0         0 0
-                    -0.333333 -0.333333 -0.333333 1 0
-                    0         0         0         0 0
-                    0         0         0         0 1" />
-                    </filter>
-                    <!-- SourceGraphic is (ink1, ink2, 0). Shared ink is
-                         min(ink1, ink2); the final matrix maps
-                         (ink1, ink2, shared) to
-                         paper + ink1*(red-paper) + ink2*(cyan-paper)
-                         + shared*(grey-red-cyan+paper), with grey at 0.5.
-                         One-sided ink reaches the .tbl/.tbr header hues;
-                         equal ink stays on the paper-to-grey line. -->
-                    <filter id="f-diff" color-interpolation-filters="sRGB">
-                    <feColorMatrix in="SourceGraphic" result="ink1" type="matrix"
-                    values="1 0 0 0 0
-                    1 0 0 0 0
-                    1 0 0 0 0
-                    0 0 0 0 1" />
-                    <feColorMatrix in="SourceGraphic" result="ink2" type="matrix"
-                    values="0 1 0 0 0
-                    0 1 0 0 0
-                    0 1 0 0 0
-                    0 0 0 0 1" />
-                    <feBlend in="ink1" in2="ink2" mode="darken" result="shared" />
-                    <feColorMatrix in="ink1" result="ink1r" type="matrix"
-                    values="1 0 0 0 0
-                    0 0 0 0 0
-                    0 0 0 0 0
-                    0 0 0 0 1" />
-                    <feColorMatrix in="ink2" result="ink2g" type="matrix"
-                    values="0 0 0 0 0
-                    0 1 0 0 0
-                    0 0 0 0 0
-                    0 0 0 0 1" />
-                    <feColorMatrix in="shared" result="sharedb" type="matrix"
-                    values="0 0 0 0 0
-                    0 0 0 0 0
-                    0 0 1 0 0
-                    0 0 0 0 1" />
-                    <feComposite in="ink1r" in2="ink2g" operator="arithmetic"
-                    k1="0" k2="1" k3="1" k4="0" result="packed12" />
-                    <feComposite in="packed12" in2="sharedb" operator="arithmetic"
-                    k1="0" k2="1" k3="1" k4="0" result="packed" />
-                    <feColorMatrix id="c-diff" in="packed" type="matrix"
-                    values="0.6314  0.2431 -0.5471 0 0.1725
-                    0.0275  0.5961 -0.3118 0 0.1882
-                    0.0039  0.6549 -0.3510 0 0.1922
-                    0       0       0      0 1" />
-                    </filter>
-                    </defs>
-                    <g id="compo1">
-                        <image x="0" y="0" height="100%" width="100%" filter="url(#f1)" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('compo1');"/>
-                    </g>
-                    <g id="compo2" style="mix-blend-mode: lighten">
-                        <image x="0" y="0" height="100%" width="100%" filter="url(#f2)" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('compo2');"/>
+                    <g class="svg-pan-zoom_diff-viewport">
+                        <!-- Multiply puts black ink on a white background as
+                             (1 - ink); difference with white turns that back
+                             into ink; multiply by the channel colour leaves
+                             (ink, 0, 0) for revision 1 (or (0, ink, 0) for
+                             revision 2), opaque. Isolation keeps each
+                             revision's stack separate before compo2's lighten
+                             blend combines (ink1, 0, 0) and (0, ink2, 0). -->
+                        <g id="compo1" style="isolation: isolate">
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" />
+                            <image x="0" y="0" height="100%" width="100%" style="mix-blend-mode: multiply" xlink:href="../../{hash1}/{filename_svg}" onerror="this.onerror=null; imgError('compo1');"/>
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" style="mix-blend-mode: difference" />
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FF0000" style="mix-blend-mode: multiply" />
+                        </g>
+                        <g id="compo2" style="isolation: isolate; mix-blend-mode: lighten">
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" />
+                            <image x="0" y="0" height="100%" width="100%" style="mix-blend-mode: multiply" xlink:href="../../{hash2}/{filename_svg}" onerror="this.onerror=null; imgError('compo2');"/>
+                            <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF" style="mix-blend-mode: difference" />
+                            <rect x="0" y="0" width="100%" height="100%" fill="#00FF00" style="mix-blend-mode: multiply" />
+                        </g>
                     </g>
                 </g>
             </svg>

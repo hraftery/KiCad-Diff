@@ -57,7 +57,7 @@ def _paper_colour():
     """The body background from triptych.css, as an RGB tuple.
 
     The overlay matrices blend from this colour, so the CSS is the oracle
-    for their offset-column constants (see the comment above f1 in
+    for their offset-column constants (see the overlay comment in
     kidiff/assets/triptych.html).
     """
 
@@ -112,35 +112,64 @@ def test_overlay_keeps_grey_midpoint_at_header_extremes():
     """One-sided overlay ink uses the table-header hues; shared ink stays grey.
 
     The header hues are not complements, so averaging them shifts unchanged
-    ink off neutral grey. f1/f2 therefore only encode ink into separate
-    channels, and f-diff maps one-sided ink to the header hues and equal
-    ink onto the paper-to-grey line (grey is 0.5, the previous midpoint).
+    ink off neutral grey. The blend stack therefore encodes each revision's
+    ink into a separate channel (red for revision 1, green for revision 2),
+    and f-diff maps one-sided ink to the header hues and equal ink onto the
+    paper-to-grey line (grey is 0.5, the previous midpoint).
+
+    The encoding must not use per-image SVG filters inside the svg-pan-zoom
+    viewport: WebKit and Firefox rasterise filtered elements before applying
+    the zoom transform, making them blank or pixelated. f-diff therefore sits
+    on the untransformed outer group, with a fixed user-space filter region,
+    while the inner viewport carries only blend-mode colour layers.
     """
 
     template = html_data.triptych_html
-    f1 = _matrix_rows(template, "f1")
-    f2 = _matrix_rows(template, "f2")
     diff = _matrix_rows(template, "c-diff")
     paper = _paper_colour()
     red_header = _table_header_colour(r"\.tbl\s+th")
     cyan_header = _table_header_colour(r"\.tbr\s+th")
     grey = (0.5, 0.5, 0.5)
 
-    for filter_id in ("f1", "f2", "f-diff"):
-        assert 'color-interpolation-filters="sRGB"' in _filter_tag(template, filter_id), \
-            _filter_tag(template, filter_id)
-    assert 'id="compo2" style="mix-blend-mode: lighten"' in template
+    diff_tag = _filter_tag(template, "f-diff")
+    assert 'color-interpolation-filters="sRGB"' in diff_tag, diff_tag
+    for attr in ('filterUnits="userSpaceOnUse"', 'x="0"', 'y="0"',
+                 'width="100%"', 'height="100%"'):
+        assert attr in diff_tag, (attr, diff_tag)
+    assert 'filter="url(#f-diff)"' in template
+    assert '<filter id="f1"' not in template
+    assert '<filter id="f2"' not in template
 
-    black = (0.0, 0.0, 0.0, 1.0)
-    white = (1.0, 1.0, 1.0, 1.0)
-    empty = (0.0, 0.0, 0.0, 0.0)
+    # The filtered group is outside the zoomed viewport, and the viewport
+    # class is explicit so svg-pan-zoom never reuses the filtered group as
+    # the transform target.
+    outer = template.split('filter="url(#f-diff)"', 1)[1]
+    assert re.search(
+        r'<g[^>]*filter="url\(#f-diff\)"[^>]*>\s*<g class="svg-pan-zoom_diff-viewport">',
+        template,
+    ), outer[:300]
+    viewport = template.split('<g class="svg-pan-zoom_diff-viewport">', 1)[1]
+    viewport = viewport.split('</svg>', 1)[0]
+    assert 'filter=' not in viewport
+    assert '<filter' not in viewport
 
-    # Ink is split across channels so the two revisions can be recovered
-    # after lighten-blending. White and empty carry no ink.
-    assert _close(_apply(f1, black), [1.0, 0.0, 0.0, 1.0]), _apply(f1, black)
-    assert _close(_apply(f2, black), [0.0, 1.0, 0.0, 1.0]), _apply(f2, black)
-    assert _close(_apply(f1, white)[:3], [0.0, 0.0, 0.0]), _apply(f1, white)
-    assert _close(_apply(f1, empty)[:3], [0.0, 0.0, 0.0]), _apply(f1, empty)
+    # Each revision first turns its image into an opaque ink mask:
+    #   white backdrop + image(multiply) -> grey (1 - ink);
+    #   white(difference)                -> grey ink;
+    #   red/green(multiply)              -> (ink, 0, 0) / (0, ink, 0).
+    # compo2's lighten blend then combines them to (ink1, ink2, 0).
+    compo1 = re.search(r'<g id="compo1"[^>]*>(.*?)</g>', template, re.S)
+    compo2 = re.search(r'<g id="compo2"[^>]*>(.*?)</g>', template, re.S)
+    assert compo1 and compo2
+    assert 'style="isolation: isolate"' in template
+    assert 'style="isolation: isolate; mix-blend-mode: lighten"' in template
+    for block, colour in ((compo1.group(1), "#FF0000"), (compo2.group(1), "#00FF00")):
+        assert block.count("mix-blend-mode: multiply") == 2, block
+        assert 'fill="#FFFFFF"' in block, block
+        assert 'style="mix-blend-mode: difference"' in block, block
+        assert 'fill="%s" style="mix-blend-mode: multiply"' % colour in block, block
+        assert 'style="mix-blend-mode: multiply"' in block, block
+        assert 'filter=' not in block, block
 
     # The matrix is the CSS colours, not a second copy of the constants:
     # (ink1, ink2, shared) -> paper + ink1*(red-paper) + ink2*(cyan-paper)
