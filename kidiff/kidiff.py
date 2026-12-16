@@ -188,8 +188,8 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
 
     progress("Exporting PCBs...")
 
-    commit_a_hash = "local"
-    commit_b_hash = "local"
+    commit_a_hash = generic.scm.WORKING_COPY_DIR
+    commit_b_hash = generic.scm.WORKING_COPY_DIR
 
     if not commit_a == board_filename:
         commit_a_hash = commit_a.split(" ")[0]
@@ -272,8 +272,8 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
 
     progress("Exporting SCHs...")
 
-    commit_a_hash = "local"
-    commit_b_hash = "local"
+    commit_a_hash = generic.scm.WORKING_COPY_DIR
+    commit_b_hash = generic.scm.WORKING_COPY_DIR
 
     if not commit_a == board_filename:
         commit_a_hash = commit_a.split(" ")[0]
@@ -1079,8 +1079,8 @@ def options_summary(args):
 
 def parse_cli_args():
     parser = argparse.ArgumentParser(description="Kicad PCB visual diffs.")
-    parser.add_argument("-a", type=str, help="Commit A hash")
-    parser.add_argument("-b", type=str, help="Commit B hash")
+    parser.add_argument("-a", metavar="COMMIT_A", type=str, help="Commit A hash/revision, or 'wc' for the local working copy")
+    parser.add_argument("-b", metavar="COMMIT_B", type=str, help="Commit B hash/revision, or 'wc' for the local working copy")
     parser.add_argument("-g", "--gui", action="store_true", help="Use gui")
     parser.add_argument("-s", "--scm", type=str, help="Select SCM (git, svn, fossil)")
     parser.add_argument(

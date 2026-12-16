@@ -148,9 +148,9 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
 def test_working_copy_artefact_writes_pages_to_local(svn_project, tmp_path):
     """Selecting #0 (the working copy) must export pages beside the local board.
 
-    ``get_artefacts`` labels the working copy with the board file name, while
-    ``get_boards`` stores it in the ``local`` folder. ``get_pages`` must use the
-    same folder or kicad-cli cannot find the schematic.
+    ``get_artefacts`` labels the working copy with ``Working copy``, while
+    ``get_boards`` stores it in the ``working_copy`` folder. ``get_pages`` must
+    use the same folder or kicad-cli cannot find the schematic.
     """
 
     import settings
@@ -172,8 +172,8 @@ def test_working_copy_artefact_writes_pages_to_local(svn_project, tmp_path):
         scm.get_boards(str(working_copy / "project" / board), str(working_copy), "project", board, working_copy_artifact, "1")
         scm.get_pages(str(working_copy / "project" / page), str(working_copy), "project", page, working_copy_artifact, "1")
 
-        assert (out / "local" / board).read_text() == "board two"
-        assert (out / "local" / page).read_text() == "top schematic"
+        assert (out / "working_copy" / board).read_text() == "board two"
+        assert (out / "working_copy" / page).read_text() == "top schematic"
         assert not (out / working_copy_artifact).exists()
     finally:
         settings.output_dir = previous_output

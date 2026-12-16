@@ -51,7 +51,7 @@ kidiff
 ### Command line help
 
 ```bash
-usage: kidiff [-h] [-a COMMIT_A_HASH] [-b COMMIT_B_HASH] [-g] [-s SCM] [-d DISPLAY] [-p PORT] [-w] [--no-browser] [-v] [-o OUTPUT_DIR] [-l] [-f] [PCB_FILE_PATH]
+usage: kidiff [-h] [-a COMMIT_A] [-b COMMIT_B] [-g] [-s SCM] [-d DISPLAY] [-p PORT] [-w] [--no-browser] [-v] [-o OUTPUT_DIR] [-l] [-f] [PCB_FILE_PATH]
 
 Kicad visual diffs.
 
@@ -60,8 +60,8 @@ positional arguments:
 
 optional arguments:
   -h, --help            Show this help message and exit
-  -a COMMIT_A_HASH      Commit A hash
-  -b COMMIT_B_HASH      Commit B hash
+  -a COMMIT_A           Commit A hash/revision. Use "wc" to specify the local working copy.
+  -b COMMIT_B           Commit B hash/revision. Use "wc" to specify the local working copy.
   -g, --gui             Use gui
   -s SCM, --scm SCM     Select SCM (git, svn, fossil)
   -p PORT, --port PORT  Set webserver port

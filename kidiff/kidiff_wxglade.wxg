@@ -46,9 +46,8 @@
                                         <underlined>0</underlined>
                                         <face />
                                     </font>
-                                    <style>wxLC_REPORT|wxLC_ALIGN_LEFT|wxLC_SINGLE_SEL|wxLC_HRULES|wxBORDER_DEFAULT</style>
+                                    <style>wxLC_REPORT|wxLC_ALIGN_LEFT|wxLC_SINGLE_SEL|wxLC_HRULES|wxBORDER_DEFAULT|wxLC_NO_HEADER</style>
                                     <columns>
-                                        <column size="25">#</column>
                                         <column size="1000">Commits</column>
                                     </columns>
                                     <rows_number>1</rows_number>

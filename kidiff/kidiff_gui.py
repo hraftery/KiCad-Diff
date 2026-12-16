@@ -90,8 +90,7 @@ class commits_dialog(object):
         
         self.commits_list = dialog.commits_list
         for i, artifact in enumerate(scm_artifacts):
-            self.commits_list.InsertItem(i, str(i))
-            self.commits_list.SetItem(i, 1, artifact)
+            self.commits_list.InsertItem(i, artifact)
 
         # Index 0 is the working copy (the most recent state), so Commit B is
         # the newer side of the comparison by default and Commit A is the

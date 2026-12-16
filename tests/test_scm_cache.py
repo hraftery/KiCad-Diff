@@ -202,7 +202,7 @@ def test_local_revision_is_never_cached(cached_project, output_dir):
 
     get_boards(repo, rev1, "board.kicad_pcb")
 
-    local_dir = output_dir / "local"
+    local_dir = output_dir / "working_copy"
     assert file_text(local_dir / "board.kicad_pcb") == "working copy one"
 
     board.write_text("working copy two\n")

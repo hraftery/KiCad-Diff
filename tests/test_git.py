@@ -111,14 +111,14 @@ def test_get_pages_local_copies_all_sheets(git_project, tmp_path):
     finally:
         settings.output_dir = previous_output
 
-    assert (out / "local" / "top.kicad_sch").is_file()
-    assert (out / "local" / "sub" / "nested.kicad_sch").is_file()
+    assert (out / "working_copy" / "top.kicad_sch").is_file()
+    assert (out / "working_copy" / "sub" / "nested.kicad_sch").is_file()
     # A sheet outside the project directory is not copied.
-    assert not (out / "local" / "outside.kicad_sch").exists()
+    assert not (out / "working_copy" / "outside.kicad_sch").exists()
 
 
 def test_get_pages_accepts_board_filename_for_working_copy(git_project, tmp_path):
-    """SVN and Fossil label #0 with the board file name, so pages accept it too."""
+    """A user may name the board file for the working copy, so pages accept it too."""
 
     import settings
 
@@ -142,8 +142,17 @@ def test_get_pages_accepts_board_filename_for_working_copy(git_project, tmp_path
     finally:
         settings.output_dir = previous_output
 
-    assert (out / "local" / "top.kicad_sch").is_file()
+    assert (out / "working_copy" / "top.kicad_sch").is_file()
     assert not (out / "some-other-board.kicad_pcb").exists()
+
+
+def test_is_working_copy_accepts_wc_alias():
+    """The -a/-b options accept the short ``wc`` for the working copy."""
+
+    assert scm.is_working_copy("wc", "board.kicad_pcb")
+    assert scm.is_working_copy("Working copy", "board.kicad_pcb")
+    assert scm.is_working_copy("board.kicad_pcb", "board.kicad_pcb")
+    assert not scm.is_working_copy("abc123 | 2026-01-01 | me | msg", "board.kicad_pcb")
 
 
 def test_get_pages_preserves_exact_file_contents(git_project, tmp_path):
@@ -166,12 +175,12 @@ def test_get_pages_preserves_exact_file_contents(git_project, tmp_path):
     settings.output_dir = str(out)
 
     try:
-        scm.get_pages(str(page_path), str(repo), "project", page, rev, "local")
+        scm.get_pages(str(page_path), str(repo), "project", page, rev, "Working copy")
     finally:
         settings.output_dir = previous_output
 
     assert (out / rev / page).read_text() == "sheet with newline\n"
-    assert (out / "local" / page).read_text() == "sheet with newline\n"
+    assert (out / "working_copy" / page).read_text() == "sheet with newline\n"
 
 
 def test_get_boards_carries_on_when_two_revisions_are_identical(tmp_path):

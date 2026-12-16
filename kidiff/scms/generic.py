@@ -15,8 +15,14 @@ class scm:
     PCB_CACHE = "pcb"
     SCH_CACHE = "sch"
 
-    # Output folder and artifact text that mean the working copy, not a revision.
-    LOCAL = "local"
+    # History-list entry that names the working copy, and the output folder that
+    # holds its files. The folder keeps a URL-safe spelling (no spaces) because
+    # it appears in the generated page URLs.
+    WORKING_COPY = "Working copy"
+    WORKING_COPY_DIR = "working_copy"
+
+    # Short spelling accepted for the -a/-b command line options.
+    WORKING_COPY_ALIAS = "wc"
 
     @staticmethod
     def revision_dir(output_dir, artifact):
@@ -28,21 +34,25 @@ class scm:
     def is_working_copy(commit, filename):
         """Returns True when an artifact names the working copy.
 
-        Git marks the working copy with ``local``, while the SVN and Fossil
-        history lists use the file name from the working copy. Both spellings
-        must select the files on disk.
+        The history lists label the working copy with ``Working copy``; the
+        ``-a``/``-b`` options also accept the short ``wc``, and a user may name
+        the board file directly. All spellings must select the files on disk.
         """
 
-        return commit == scm.LOCAL or commit == filename
+        return (
+            commit == scm.WORKING_COPY
+            or commit == scm.WORKING_COPY_ALIAS
+            or commit == filename
+        )
 
     @staticmethod
     def is_working_copy_page(commit, page_filename):
         """Returns True when an artifact selects the working copy for a page.
 
-        ``get_pages`` is handed the schematic page name, but the SVN and Fossil
-        history lists label the working copy with the board file name. A board
-        file name without change-log separators is therefore also the working
-        copy, even when the board and page have different base names.
+        ``get_pages`` is handed the schematic page name, but a user may name the
+        board file directly for the working copy. A board file name without
+        change-log separators is therefore also the working copy, even when the
+        board and page have different base names.
         """
 
         return (
@@ -67,7 +77,7 @@ class scm:
         None whenever the files must be fetched again.
         """
 
-        if settings.no_cache or artifact == "local":
+        if settings.no_cache or artifact == scm.WORKING_COPY_DIR:
             return None
 
         manifest_path = scm.cache_manifest_path(output_dir, artifact, kind)
@@ -106,7 +116,7 @@ class scm:
     def write_revision_cache(output_dir, artifact, kind, scm_name, repo_path, revision, project_path, datetime_text):
         """Records a finished extraction so later runs can skip re-fetching it."""
 
-        if artifact == "local":
+        if artifact == scm.WORKING_COPY_DIR:
             return
 
         directory = scm.revision_dir(output_dir, artifact)

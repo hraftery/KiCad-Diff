@@ -24,12 +24,12 @@ class scm(generic_scm):
         if not commit_a == board_filename:
             artifact1, *tail = commit_a.split(" |")
         else:
-            artifact1 = "local"
+            artifact1 = generic_scm.WORKING_COPY_DIR
 
         if not commit_b == board_filename:
             artifact2, *tail = commit_b.split(" |")
         else:
-            artifact2 = "local"
+            artifact2 = generic_scm.WORKING_COPY_DIR
 
         # Using this to fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
@@ -185,8 +185,8 @@ class scm(generic_scm):
         isLocal1 = scm.is_working_copy_page(commit_a, page_filename)
         isLocal2 = scm.is_working_copy_page(commit_b, page_filename)
         
-        rev1 = "local" if isLocal1 else commit_a.split(" ")[0]
-        rev2 = "local" if isLocal2 else commit_b.split(" ")[0]
+        rev1 = generic_scm.WORKING_COPY_DIR if isLocal1 else commit_a.split(" ")[0]
+        rev2 = generic_scm.WORKING_COPY_DIR if isLocal2 else commit_b.split(" ")[0]
         
         # Fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
@@ -264,7 +264,7 @@ class scm(generic_scm):
             artifact = "{} | {} | {} | {}".format(rev, date, author_str, msg_str)
             commits.append(artifact)
 
-        artifacts = [board_filename] + commits
+        artifacts = [generic_scm.WORKING_COPY] + commits
 
         return artifacts
 

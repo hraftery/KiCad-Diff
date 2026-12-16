@@ -34,10 +34,9 @@ class CommitsDialog(wx.Dialog):
         width = 700
         height = 360
 
-        self.commits_list = wx.ListCtrl(self, wx.ID_ANY, style=wx.BORDER_DEFAULT | wx.LC_ALIGN_LEFT | wx.LC_HRULES | wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.commits_list = wx.ListCtrl(self, wx.ID_ANY, style=wx.BORDER_DEFAULT | wx.LC_ALIGN_LEFT | wx.LC_HRULES | wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_NO_HEADER)
         self.commits_list.SetMinSize((width, height))
         self.commits_list.SetFont(wx.Font(10, wx.FONTFAMILY_MODERN, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, 0, ""))
-        self.commits_list.AppendColumn("#", format=wx.LIST_FORMAT_LEFT, width=25)
         self.commits_list.AppendColumn("Commits", format=wx.LIST_FORMAT_LEFT, width=width)
         sizer_5.Add(self.commits_list, 1, wx.ALL | wx.EXPAND, 4)
         

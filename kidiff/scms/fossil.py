@@ -23,12 +23,12 @@ class scm(generic_scm):
         if not commit_a == board_filename:
             artifact1 = commit_a[:6]
         else:
-            artifact1 = "local"
+            artifact1 = generic_scm.WORKING_COPY_DIR
 
         if not commit_b == board_filename:
             artifact2 = commit_b[:6]
         else:
-            artifact2 = "local"
+            artifact2 = generic_scm.WORKING_COPY_DIR
 
         # Using this to fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
@@ -167,7 +167,7 @@ class scm(generic_scm):
         cmd = ["fossil", "finfo", "-b", os.path.join(kicad_project_dir, board_filename)]
 
         stdout, stderr = settings.run_cmd(repo_path, cmd)
-        artifacts = [board_filename] + [
+        artifacts = [generic_scm.WORKING_COPY] + [
             a.replace(" ", " | ", 4) for a in stdout.splitlines()
         ]
 

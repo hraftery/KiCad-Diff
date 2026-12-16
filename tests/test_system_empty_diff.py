@@ -42,7 +42,7 @@ def test_identical_revisions_do_not_start_the_webserver(tmp_path):
     _git("config", "user.name", "kidiff test", cwd=repo)
 
     # Commit one fixture revision, then leave the working copy untouched so
-    # the commit and "local" are identical: the user's no-change scenario.
+    # the commit and the working copy are identical: the no-change scenario.
     for name in os.listdir(os.path.join(helpers.FIXTURES_DIR, "v2")):
         shutil.copy(os.path.join(helpers.FIXTURES_DIR, "v2", name), project / name)
 
@@ -58,7 +58,7 @@ def test_identical_revisions_do_not_start_the_webserver(tmp_path):
         helpers.KIDIFF_SCRIPT,
         str(project / "board.kicad_pcb"),
         "-a", rev,
-        "-b", "local",
+        "-b", "Working copy",
         "-o", str(output_dir),
         "-p", str(port),
         "--no-browser",

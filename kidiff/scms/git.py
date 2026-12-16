@@ -22,13 +22,13 @@ class scm(generic_scm):
         if not commit_a == board_filename:
             artifact1 = commit_a.split(" ")[0]
         else:
-            artifact1 = "local"
+            artifact1 = generic_scm.WORKING_COPY_DIR
             commit_a = board_filename
 
         if not commit_b == board_filename:
             artifact2 = commit_b.split(" ")[0]
         else:
-            artifact2 = "local"
+            artifact2 = generic_scm.WORKING_COPY_DIR
             commit_b = board_filename
 
         # Using this to fix the path when there is no subproject
@@ -193,13 +193,13 @@ class scm(generic_scm):
         if not commit_a == page_filename:
             artifact1 = commit_a.split(" ")[0]
         else:
-            artifact1 = "local"
+            artifact1 = generic_scm.WORKING_COPY_DIR
             commit_a = page_filename
 
         if not commit_b == page_filename:
             artifact2 = commit_b.split(" ")[0]
         else:
-            artifact2 = "local"
+            artifact2 = generic_scm.WORKING_COPY_DIR
             commit_b = page_filename
 
         # Using this to fix the path when there is no subproject
@@ -258,7 +258,7 @@ class scm(generic_scm):
 
         cmd = ["git", "log", "--date=format-local:%Y-%m-%d %H:%M:%S", "--pretty=format:%h | %ad | %an | %s", os.path.join(kicad_project_dir, board_file)]
         stdout, _ = settings.run_cmd(repo_path, cmd)
-        artifacts = ["local"] + stdout.splitlines()
+        artifacts = [generic_scm.WORKING_COPY] + stdout.splitlines()
 
         return artifacts
 
