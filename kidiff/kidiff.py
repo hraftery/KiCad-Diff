@@ -23,6 +23,7 @@ import schematic_diff
 import file_cmp
 import svg_view_box
 import cli_prompt
+from web_server import KidiffHTTPServer
 
 import urllib
 
@@ -1021,7 +1022,7 @@ class WebServerHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def start_web_server(port, kicad_project_path, open_browser=True):
-    with socketserver.TCPServer(("", port), WebServerHandler) as httpd:
+    with KidiffHTTPServer(("", port), WebServerHandler) as httpd:
         url = "http://127.0.0.1:{port}/web/index.html".format(port=str(port))
         live_note = ""
         if settings.live_assets:
