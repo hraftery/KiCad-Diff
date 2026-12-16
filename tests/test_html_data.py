@@ -83,6 +83,24 @@ def _table_header_colour(selector):
     return tuple(int(hex_value[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
 
 
+def _sbs_background():
+    """The side-by-side pane background, as an RGB tuple.
+
+    It is set inline on #sbs-container in the template, so the template is
+    the oracle for the SBS matrices' offset-column constant.
+    """
+
+    match = re.search(
+        r'id="sbs-container"[^>]*?background-color:\s*#([0-9a-fA-F]{3,6})',
+        html_data.triptych_html,
+    )
+    assert match, "sbs-container background colour not found in the template"
+    hex_value = match.group(1)
+    if len(hex_value) == 3:
+        hex_value = "".join(channel * 2 for channel in hex_value)
+    return tuple(int(hex_value[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
 def _overlay_colour(matrix, ink1, ink2):
     """Apply the f-diff matrix to packed (ink1, ink2, shared) ink."""
 
@@ -196,30 +214,43 @@ def test_index_summary_table_uses_the_diff_table_colours():
     )
 
 
-def test_side_by_side_panes_use_header_coloured_invert_filters():
-    """The side-by-side panes invert like the tiles, in the header colours.
+def test_side_by_side_panes_use_header_coloured_ink_filters():
+    """The side-by-side panes recolour ink with the header colours.
 
-    The index tiles use per-layer CSS filters that start with invert. These
-    panes use that same pipeline, solved for the red and cyan table-header
-    colours, not the tile layer colours.
+    Each pane runs the plotted SVG through its own feColorMatrix that writes
+    bg + ink*(header - bg), with ink = A - (R+G+B)/3. Black ink therefore
+    lands on the red/cyan table-header colours, and every zero-ink pixel —
+    white knockouts (via drills) and the transparent page alike — lands on
+    the pane background. An invert-based CSS filter cannot do that: it maps
+    white onto a colour too, so a via's drill would be tinted instead of
+    becoming a hole.
     """
 
     template = html_data.triptych_html
     left = re.search(r'<svg id="svg-img1-id"[^>]*>', template)
     right = re.search(r'<svg id="svg-img2-id"[^>]*>', template)
-    assert left and 'class="sbs-rev1"' in left.group(0), left
-    assert right and 'class="sbs-rev2"' in right.group(0), right
+    assert left and 'filter="url(#sbs-rev1)"' in left.group(0), left
+    assert right and 'filter="url(#sbs-rev2)"' in right.group(0), right
     assert "layer_class" not in left.group(0)
     assert "layer_class" not in right.group(0)
 
-    with open(html_data.script_path + "/triptych.css") as css:
-        stylesheet = css.read()
-    for class_name in ("sbs-rev1", "sbs-rev2"):
-        rule = re.search(r"\.%s\s*\{[^}]*filter:\s*([^;]+);" % class_name, stylesheet)
-        assert rule and rule.group(1).strip().startswith("invert("), rule
+    background = _sbs_background()
+    black = (0.0, 0.0, 0.0, 1.0)
+    white = (1.0, 1.0, 1.0, 1.0)
+    transparent = (0.0, 0.0, 0.0, 0.0)
 
-    side_by_side = template.split('id="sbs-container"', 1)[1]
-    assert 'filter="url(#' not in side_by_side
+    cases = (
+        ("sbs-rev1", _table_header_colour(r"\.tbl\s+th")),
+        ("sbs-rev2", _table_header_colour(r"\.tbr\s+th")),
+    )
+    for filter_id, header in cases:
+        assert 'color-interpolation-filters="sRGB"' in _filter_tag(template, filter_id), \
+            _filter_tag(template, filter_id)
+        rows = _matrix_rows(template, filter_id)
+        assert rows[3] == [0.0, 0.0, 0.0, 1.0, 0.0], rows[3]
+        assert _close(_apply(rows, black)[:3], header), _apply(rows, black)
+        assert _close(_apply(rows, white)[:3], background), _apply(rows, white)
+        assert _close(_apply(rows, transparent)[:3], background), _apply(rows, transparent)
 
 
 def test_reload_templates_rebinds_on_change(tmp_path):

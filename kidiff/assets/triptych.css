@@ -208,12 +208,6 @@ a:hover {
     box-shadow: 0 0 0 0.2rem rgba(82, 88, 93, 0.5);
 }
 
-/* Same invert/sepia/hue pipeline as the index-tile layer filters, solved
-   for the table-header colours instead of the per-layer colours. Black
-   ink lands on #cd3732 (left) and #6ac8d8 (right). */
-.sbs-rev1 { filter: invert(49%) sepia(94%) saturate(2972%) hue-rotate(331deg) brightness(76%) contrast(114%); }
-.sbs-rev2 { filter: invert(78%) sepia(21%) saturate(5303%) hue-rotate(171deg) brightness(117%) contrast(70%); }
-
 * {
     box-sizing: border-box;
     color: #ddd;
