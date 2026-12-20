@@ -4,20 +4,18 @@
 the private `KiCad-Diff_Fixtures` corpus for each
 supported KiCad major version (7, 8, 9 and 10).
 
-The workflow runs on self-hosted Linux runners labelled:
+The workflow runs on GitHub-hosted `ubuntu-24.04` runners. Ubuntu 24.04 is
+pinned rather than using `ubuntu-latest` because the KiCad 7/8 PPAs do not
+publish packages for newer Ubuntu series.
 
-```
-self-hosted, linux, x64, kicad-<major>
-```
+Each job installs the matching KiCad major version, `python3-wxgtk4.0`, and
+the SCM tools (`git`, `svn`/`svnadmin`, `fossil`) before running the fixtures.
+KiCad 7 comes from Ubuntu 24.04's universe repository; KiCad 8, 9 and 10 come
+from the official KiCad release PPAs.
 
-For example the KiCad 10 job selects `kicad-10`. Each runner must have:
-
-- `kicad-cli` and KiCad's `pcbnew` Python module matching that major version;
-- `python3` with wxPython available (used by `kidiff`);
-- `git`, `svn` with `svnadmin`, and `fossil` on `PATH`;
-- access to the private fixtures repository through the `FIXTURES_TOKEN`
-  repository secret (a personal access token with read access to
-  `KiCad-Diff_Fixtures`).
+The workflow also needs access to the private fixtures repository through the
+`FIXTURES_TOKEN` repository secret (a personal access token with read access
+to `KiCad-Diff_Fixtures`).
 
 ## What the runner does
 
@@ -36,10 +34,6 @@ KiCad version, and for each selected SCM:
    page.
 4. Successful per-combination directories are deleted; failed ones and all
    logs are kept and uploaded as a workflow artifact.
-
-Fossil is currently checked for PCB output and board diffs only: the Fossil
-SCM adapter does not extract schematic pages, so `kidiff` skips schematic
-export for that SCM.
 
 ## Running locally
 

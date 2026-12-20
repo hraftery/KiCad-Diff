@@ -1,12 +1,11 @@
 # Release smoke tests for the private KiCad-Diff_Fixtures corpus.
 #
-# Each job runs on a self-hosted Linux runner that has one supported KiCad
-# major version installed, registered with labels:
-#   self-hosted, linux, x64, kicad-<major>
-# (for example kicad-7, kicad-8, kicad-9, kicad-10).
+# Each job runs on a GitHub-hosted Ubuntu 24.04 runner. Ubuntu 24.04 is used
+# instead of ubuntu-latest because the KiCad 7/8 PPAs only publish packages
+# for Ubuntu series up to noble (24.04).
 #
-# The runner also needs git, Subversion (svn + svnadmin), fossil, Python 3
-# with wxPython and KiCad's Python/CLI tools on PATH.
+# The job installs the matching KiCad major version, wxPython and the SCM
+# tools (git, Subversion, fossil) before running the fixture matrix.
 #
 # The private fixtures repo is checked out with a PAT stored as the
 # FIXTURES_TOKEN repository secret.
@@ -30,19 +29,17 @@ permissions:
 jobs:
   release-fixtures:
     name: KiCad ${{ matrix.kicad_major }} release fixtures
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # KiCad PPA packages place pcbnew under /usr/lib/kicad; the Ubuntu
+      # universe package for KiCad 7 uses the normal system dist-packages.
+      PYTHONPATH: /usr/lib/kicad/lib/python3/dist-packages:/usr/lib/kicad/local/lib/python3.10/dist-packages:/usr/lib/kicad/local/lib/python3.11/dist-packages:/usr/lib/kicad/local/lib/python3.12/dist-packages
+      LD_LIBRARY_PATH: /usr/lib/kicad/lib/x86_64-linux-gnu:/usr/lib/kicad/lib/
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - kicad_major: 7
-            runner: [self-hosted, linux, x64, kicad-7]
-          - kicad_major: 8
-            runner: [self-hosted, linux, x64, kicad-8]
-          - kicad_major: 9
-            runner: [self-hosted, linux, x64, kicad-9]
-          - kicad_major: 10
-            runner: [self-hosted, linux, x64, kicad-10]
+        kicad_major: [7, 8, 9, 10]
 
     steps:
       - name: Check out KiCad-Diff
@@ -56,11 +53,42 @@ jobs:
           token: ${{ secrets.FIXTURES_TOKEN }}
           path: fixtures
 
+      - name: Install KiCad ${{ matrix.kicad_major }} and dependencies
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
+
+          # KiCad 7 is packaged in Ubuntu 24.04's universe repository.
+          # KiCad 8, 9 and 10 come from their official release PPAs.
+          if [ "${{ matrix.kicad_major }}" != "7" ]; then
+            sudo add-apt-repository --yes --no-update \
+              "ppa:kicad/kicad-${{ matrix.kicad_major }}.0-releases"
+          fi
+
+          sudo apt-get "${APT_OPTS[@]}" update
+          sudo apt-get "${APT_OPTS[@]}" install --yes --no-install-recommends \
+            kicad \
+            python3-wxgtk4.0 \
+            git \
+            subversion \
+            fossil
+
+      - name: Verify KiCad and SCM tools
+        run: |
+          kicad-cli version
+          /usr/bin/python3 -c "import wx, pcbnew; print('pcbnew', pcbnew.GetBuildVersion())"
+          git --version
+          svn --version --quiet
+          fossil version
+
       - name: Run release fixture matrix
         run: |
-          python3 ci/release/run_release_tests.py \
+          export PATH="/usr/bin:/bin:${PATH}"
+          /usr/bin/python3 ci/release/run_release_tests.py \
             --fixtures "$GITHUB_WORKSPACE/fixtures" \
             --kicad-major "${{ matrix.kicad_major }}" \
+            --kidiff-python /usr/bin/python3 \
             --work-dir "$RUNNER_TEMP/kidiff-release"
 
       - name: Upload failure artifacts

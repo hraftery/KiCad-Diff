@@ -198,18 +198,32 @@ def seed_fossil(fixture, work_dir):
     wc = os.path.join(work_dir, "wc")
     os.makedirs(wc)
     run_checked(["fossil", "init", repo_file])
+    users = run_checked(["fossil", "user", "list", "-R", repo_file])
+    if not any(line.split() and line.split()[0] == "release-test" for line in users.splitlines()):
+        run_checked([
+            "fossil", "user", "new", "release-test", FIXED_EMAIL, "",
+            "-R", repo_file,
+        ])
     run_checked(["fossil", "open", repo_file], cwd=wc)
 
     rev1 = os.path.join(fixture["path"], "rev1")
     rev2 = os.path.join(fixture["path"], "rev2")
     copy_contents(rev1, wc)
     run_checked(["fossil", "add", "."], cwd=wc)
-    run_checked(["fossil", "commit", "-m", "rev1", "--user", "release-test"], cwd=wc)
+    run_checked(
+        ["fossil", "commit", "--no-warnings", "-m", "rev1",
+         "--user", "release-test"],
+        cwd=wc,
+    )
     rev_a = fossil_hash(wc)
 
     replace_contents(wc, rev2, FOSSIL_KEEP)
     run_checked(["fossil", "add", "."], cwd=wc)
-    run_checked(["fossil", "commit", "-m", "rev2", "--user", "release-test"], cwd=wc)
+    run_checked(
+        ["fossil", "commit", "--no-warnings", "-m", "rev2",
+         "--user", "release-test"],
+        cwd=wc,
+    )
     rev_b = fossil_hash(wc)
     return {"repo": wc, "rev_a": rev_a, "rev_b": rev_b}
 
