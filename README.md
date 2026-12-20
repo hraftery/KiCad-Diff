@@ -173,6 +173,16 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 
 ## Release
 
+To prepare a release, run:
+
+```bash
+scripts/release.sh
+```
+
+The script prompts for the version bump and release notes, prepends the notes to
+`RELEASE_NOTES.md`, commits the change and creates an annotated `vX.Y.Z` tag.
+Push it with `git push --follow-tags` to trigger the release workflow.
+
 The release workflow runs tests for every supported KiCad version and SCM tool. It uses
 the private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
 to run against. See [docs/release-fixtures.md](docs/release-fixtures.md) for details.
