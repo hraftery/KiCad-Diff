@@ -173,22 +173,29 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 
 ## Release
 
-To release from a clean, pushed `master` branch (with `gh` authenticated), run:
+### Release Checks
+
+A GitHub Actions workflow runs on every push to `master`, except docs/tests only pushes.
+The workflow runs tests for every supported KiCad version and SCM tool. It uses the
+private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
+to run against. See [docs/release-fixtures.md](docs/release-fixtures.md) for details.
+
+The workflow can also be run manually from the GitHub interface, or with `gh` like so:
+
+```bash
+gh workflow run release.yml --ref master -f fixtures_ref=main
+gh run watch
+```
+
+### Create Release
+
+To create a new release, run the release script from a clean, pushed `master` branch:
 
 ```bash
 scripts/release.sh
 ```
 
-The script prompts for the version bump and release notes, dispatches the release
-workflow on `master` and waits for it to pass. Only then does it prepend the notes to
-`RELEASE_NOTES.md`, commit the change, create an annotated `vX.Y.Z` tag and push both.
-If the workflow fails, no release commit or tag is created.
-
-The release workflow runs on pushes to `master` and on manual dispatch. Pushes that only
-change `RELEASE_NOTES.md`, `docs/**` or `tests/**` are skipped; the release script
-dispatches the workflow before creating the release commit, so the code is still tested
-before release.
-
-The release workflow runs tests for every supported KiCad version and SCM tool. It uses
-the private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
-to run against. See [docs/release-fixtures.md](docs/release-fixtures.md) for details.
+The script prompts for the version bump and release notes, then checks whether the last
+`release.yml` run on `master` succeeded. It then prepends the release notes to
+`RELEASE_NOTES.md`, commits the change, creates an annotated `vX.Y.Z` tag and pushes
+the tagged commit.

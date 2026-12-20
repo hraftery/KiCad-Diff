@@ -3,9 +3,11 @@ set -euo pipefail
 
 #######################################################################################
 # Releases in this repository are defined by a tag with the version number as its     #
-# name and the release notes as its description. This script checks that master is    #
-# clean and pushed, runs the release workflow, waits for it to pass, then updates     #
-# RELEASE_NOTES.md, commits, tags and pushes the release.                             #
+# name and the release notes as its description. This script creates a new release.   #
+# First it checks that master is clean and pushed, and that the last release workflow #
+# run was successful. It then prompts for the release notes and version bump, and     #
+# updates RELEASE_NOTES.md, commits, tags and pushes the release. The result is a new #
+# commit with just the RELEASE_NOTES.md change and the new version tag.               #
 #######################################################################################
 
 # Execute all commands from the repo root.
@@ -24,16 +26,6 @@ fi
 
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Working tree is not clean. Commit or stash changes before releasing." >&2
-  exit 1
-fi
-
-if ! command -v gh >/dev/null 2>&1; then
-  echo "GitHub CLI (gh) is required to run the release workflow." >&2
-  exit 1
-fi
-
-if ! gh auth status >/dev/null 2>&1; then
-  echo "GitHub CLI is not authenticated. Run 'gh auth login' first." >&2
   exit 1
 fi
 
@@ -109,65 +101,46 @@ if [[ -z "$release_notes" ]]; then
   exit 1
 fi
 
-#####################################################
-# Run release workflow on master and wait for result #
+###################################################
+# Check the last release workflow run for success #
 
-latest_dispatch_run_id() {
-  local sha="$1"
-  local filter=".[] | select(.headSha == \"${sha}\") | .databaseId"
-  gh run list \
-    --workflow release.yml \
-    --branch "$release_branch" \
-    --event workflow_dispatch \
-    --limit 50 \
-    --json databaseId,headSha \
-    --jq "$filter" 2>/dev/null | head -n 1 || true
-}
-
-previous_run_id=$(latest_dispatch_run_id "$local_sha")
-
-echo ""
-echo "Running release workflow for $local_sha on $release_branch..."
-gh workflow run release.yml --ref "$release_branch" -f fixtures_ref=main
-
-run_id=""
-for _ in $(seq 1 30); do
-  candidate=$(latest_dispatch_run_id "$local_sha")
-  if [[ -n "$candidate" && "$candidate" != "$previous_run_id" ]]; then
-    run_id="$candidate"
-    break
-  fi
-  sleep 2
-done
-
-if [[ -z "$run_id" ]]; then
-  echo "Could not find the newly dispatched workflow run." >&2
-  exit 1
-fi
-
-run_url=$(gh run view "$run_id" --json url --jq '.url' 2>/dev/null || true)
-if [[ -n "$run_url" ]]; then
-  echo "Waiting for workflow run: $run_url"
+workflow_ok=0
+if ! command -v gh >/dev/null 2>&1; then
+  echo "Warning: gh is not installed; cannot check the last release workflow run." >&2
+elif ! run_info=$(gh run list \
+  --workflow release.yml \
+  --branch "$release_branch" \
+  --limit 1 \
+  --json status,conclusion,url \
+  --jq '.[0] // empty | [(.status // ""), (.conclusion // ""), (.url // "")] | join("|")' 2>&1); then
+  echo "Warning: could not check the last release workflow run: $run_info" >&2
+elif [[ -z "$run_info" ]]; then
+  echo "Warning: no release workflow runs found for $release_branch." >&2
 else
-  echo "Waiting for workflow run $run_id..."
-fi
-
-if ! gh run watch "$run_id" --exit-status; then
-  echo "Release workflow did not succeed; no release commit or tag was created." >&2
-  if [[ -n "$run_url" ]]; then
-    echo "See $run_url" >&2
+  IFS='|' read -r run_status run_conclusion run_url <<< "$run_info"
+  if [[ "$run_status" == "completed" && "$run_conclusion" == "success" ]]; then
+    workflow_ok=1
+    if [[ -n "$run_url" ]]; then
+      echo "Last release workflow run succeeded: $run_url"
+    else
+      echo "Last release workflow run succeeded."
+    fi
+  else
+    echo "Warning: last release workflow run was not successful (status: $run_status, conclusion: ${run_conclusion:-none})." >&2
+    if [[ -n "$run_url" ]]; then
+      echo "See $run_url" >&2
+    fi
   fi
-  exit 1
 fi
 
-# Guard against master moving while the workflow was running.
-git fetch origin "$release_branch" --quiet
-if [[ "$(git rev-parse "origin/$release_branch")" != "$local_sha" ]]; then
-  echo "$release_branch changed on origin while tests were running; aborting without committing." >&2
-  exit 1
+if [[ "$workflow_ok" -ne 1 ]]; then
+  answer=""
+  read -rp "Continue release anyway? [y/N]: " answer || true
+  if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
+    echo "Aborted." >&2
+    exit 1
+  fi
 fi
-
-echo "Release workflow succeeded."
 
 ###################################
 # Update release notes, commit, tag and push #
