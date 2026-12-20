@@ -164,7 +164,7 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 
 # Development
 
-## Testing
+## Local Testing
 
 ```bash
 pytest # (~3 s, no KiCad/Playwright required)
@@ -173,15 +173,21 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 
 ## Release
 
-To prepare a release, run:
+To release from a clean, pushed `master` branch (with `gh` authenticated), run:
 
 ```bash
 scripts/release.sh
 ```
 
-The script prompts for the version bump and release notes, prepends the notes to
-`RELEASE_NOTES.md`, commits the change and creates an annotated `vX.Y.Z` tag.
-Push it with `git push --follow-tags` to trigger the release workflow.
+The script prompts for the version bump and release notes, dispatches the release
+workflow on `master` and waits for it to pass. Only then does it prepend the notes to
+`RELEASE_NOTES.md`, commit the change, create an annotated `vX.Y.Z` tag and push both.
+If the workflow fails, no release commit or tag is created.
+
+The release workflow runs on pushes to `master` and on manual dispatch. Pushes that only
+change `RELEASE_NOTES.md`, `docs/**` or `tests/**` are skipped; the release script
+dispatches the workflow before creating the release commit, so the code is still tested
+before release.
 
 The release workflow runs tests for every supported KiCad version and SCM tool. It uses
 the private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
