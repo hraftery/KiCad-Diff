@@ -43,10 +43,11 @@ export for that SCM.
 
 ## Running locally
 
-The runner defaults to the sibling `KiCad-Diff_Fixtures` checkout. KiCad's
-tools must be on `PATH` before starting it.
+The runner defaults to the sibling `KiCad-Diff_Fixtures` checkout.
 
 ```bash
+# Replace with your path to kicad-cli.
+export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS/":"${PATH}"
 python3 ci/release/run_release_tests.py \
   --fixtures ../KiCad-Diff_Fixtures \
   --kicad-major 9 \

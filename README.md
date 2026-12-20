@@ -30,6 +30,22 @@ _On Ubuntu_, wxWidgets can be installed with:
 sudo apt install python3-wxgtk4.0
 ```
 
+### `kicad-cli` and PATH
+
+Diffs are created based on exports from the KiCad design files. Board exports are made
+with the Python library `pcbnew`. But schematic exports are generated using `kicad-cli`.
+`kidiff` locates `kicad-cli` as follows:
+
+- **macOS:** `bin/kidiff` prepends `/Applications/KiCad/KiCad.app/Contents/MacOS/` to
+  `PATH`, so `kicad-cli` is assumed to be at that location (see `bin/kidiff`).
+  Installations in other locations must already be on `PATH`.
+- **Linux and Windows:** `bin/kidiff` does not add any KiCad directory; `kicad-cli` (or
+  `kicad-cli.exe` on Windows) must be on `PATH`. Common locations such as
+  `C:\Program Files\KiCad\<version>\bin` are not searched automatically.
+
+If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and
+continues with PCB-only output.
+
 ## Usage
 
 Add the script path to your PATH too so `kidiff` and `plot_kicad_pcb` will be available.
