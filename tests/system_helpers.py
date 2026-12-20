@@ -64,11 +64,48 @@ def load_svg_pan_zoom():
 
 
 def find_kicad_cli():
-    for candidate in (
-        shutil.which("kicad-cli"),
-        "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-        "/Applications/KiCad 10/KiCad 10.app/Contents/MacOS/kicad-cli",
-    ):
+    """Return the path to kicad-cli from PATH or a common install location."""
+
+    candidates = [shutil.which("kicad-cli")]
+
+    if sys.platform == "darwin":
+        candidates.extend(
+            [
+                "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
+                "/Applications/KiCad 10/KiCad 10.app/Contents/MacOS/kicad-cli",
+            ]
+        )
+    elif sys.platform.startswith("linux"):
+        candidates.extend(
+            [
+                "/usr/bin/kicad-cli",
+                "/usr/local/bin/kicad-cli",
+                "/snap/bin/kicad-cli",
+                "/opt/kicad/bin/kicad-cli",
+                "/var/lib/flatpak/app/org.kicad.KiCad/current/active/files/bin/kicad-cli",
+                os.path.expanduser(
+                    "~/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/bin/kicad-cli"
+                ),
+            ]
+        )
+    elif os.name == "nt":
+        install_roots = [
+            os.environ.get("ProgramFiles") or r"C:\Program Files",
+            os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
+        ]
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            install_roots.append(os.path.join(local_app_data, "Programs"))
+
+        for root in install_roots:
+            kicad_root = os.path.join(root, "KiCad")
+            candidates.append(os.path.join(kicad_root, "bin", "kicad-cli.exe"))
+            for version in ("10.0", "9.0", "8.0", "7.0"):
+                candidates.append(
+                    os.path.join(kicad_root, version, "bin", "kicad-cli.exe")
+                )
+
+    for candidate in candidates:
         if candidate and os.path.exists(candidate):
             return candidate
     return None
