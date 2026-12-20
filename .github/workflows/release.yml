@@ -1,0 +1,73 @@
+# Release smoke tests for the private KiCad-Diff_Fixtures corpus.
+#
+# Each job runs on a self-hosted Linux runner that has one supported KiCad
+# major version installed, registered with labels:
+#   self-hosted, linux, x64, kicad-<major>
+# (for example kicad-7, kicad-8, kicad-9, kicad-10).
+#
+# The runner also needs git, Subversion (svn + svnadmin), fossil, Python 3
+# with wxPython and KiCad's Python/CLI tools on PATH.
+#
+# The private fixtures repo is checked out with a PAT stored as the
+# FIXTURES_TOKEN repository secret.
+
+name: Release fixtures
+
+on:
+  workflow_dispatch:
+    inputs:
+      fixtures_ref:
+        description: "KiCad-Diff_Fixtures branch, tag or commit"
+        required: false
+        default: "main"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release-fixtures:
+    name: KiCad ${{ matrix.kicad_major }} release fixtures
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kicad_major: 7
+            runner: [self-hosted, linux, x64, kicad-7]
+          - kicad_major: 8
+            runner: [self-hosted, linux, x64, kicad-8]
+          - kicad_major: 9
+            runner: [self-hosted, linux, x64, kicad-9]
+          - kicad_major: 10
+            runner: [self-hosted, linux, x64, kicad-10]
+
+    steps:
+      - name: Check out KiCad-Diff
+        uses: actions/checkout@v4
+
+      - name: Check out private fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/KiCad-Diff_Fixtures
+          ref: ${{ inputs.fixtures_ref || 'main' }}
+          token: ${{ secrets.FIXTURES_TOKEN }}
+          path: fixtures
+
+      - name: Run release fixture matrix
+        run: |
+          python3 ci/release/run_release_tests.py \
+            --fixtures "$GITHUB_WORKSPACE/fixtures" \
+            --kicad-major "${{ matrix.kicad_major }}" \
+            --work-dir "$RUNNER_TEMP/kidiff-release"
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts-kicad-${{ matrix.kicad_major }}
+          path: ${{ runner.temp }}/kidiff-release
+          if-no-files-found: ignore
+          retention-days: 14

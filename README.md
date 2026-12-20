@@ -154,3 +154,9 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 pytest # (~3 s, no KiCad/Playwright required)
 pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be found)
 ```
+
+## Release
+
+The release workflow runs tests for every supported KiCad version and SCM tool. It uses
+the private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
+to run against. See [docs/release-fixtures.md](docs/release-fixtures.md) for details.
