@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run the KiCad-Diff release fixtures against one installed KiCad version.
 
+Note this is **AI written**. It looks about 3x longer than I expected, so
+if there's stuff that can be stripped out I'd be glad to see it.
+
 For every fixture in ``KiCad-Diff_Fixtures/manifest.json`` matching the
 installed KiCad major version this script:
 

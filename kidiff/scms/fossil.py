@@ -161,6 +161,139 @@ class scm(generic_scm):
         return artifact1, artifact2, dateTime
 
     @staticmethod
+    def _get_sch_files(repo_path, kicad_project_dir, revision=None):
+        """Returns the paths of all .kicad_sch files under the project
+        directory, relative to the project directory, for a check-in. With no
+        revision, the working copy is scanned."""
+
+        if revision is None:
+            local_root = os.path.join(repo_path, kicad_project_dir)
+            files = []
+            for dirpath, _dirnames, filenames in os.walk(local_root):
+                for filename in filenames:
+                    if filename.endswith(".kicad_sch"):
+                        relative = os.path.relpath(os.path.join(dirpath, filename), local_root)
+                        files.append(relative.replace(os.sep, "/"))
+            return sorted(files)
+
+        cmd = ["fossil", "ls", "-r", revision]
+        stdout, stderr = settings.run_cmd(repo_path, cmd)
+
+        if kicad_project_dir == ".":
+            prefix = ""
+        else:
+            prefix = kicad_project_dir.replace(os.sep, "/").rstrip("/") + "/"
+
+        return sorted(
+            line[len(prefix):]
+            for line in stdout.splitlines()
+            if line.endswith(".kicad_sch") and line.startswith(prefix)
+        )
+
+    @staticmethod
+    def _write_pages(repo_path, kicad_project_dir, prj_path, output_dir, revision, is_local, page_filename):
+        """Writes all .kicad_sch files for one revision into output_dir."""
+
+        if is_local:
+            sch_files = scm._get_sch_files(repo_path, kicad_project_dir)
+        else:
+            sch_files = scm._get_sch_files(repo_path, kicad_project_dir, revision)
+
+        # Always include the top-level sheet, even if it is not in the revision.
+        if page_filename not in sch_files:
+            sch_files.append(page_filename)
+
+        for filename in sch_files:
+            output_path = os.path.join(output_dir, filename)
+            output_subdir = os.path.dirname(output_path)
+            if output_subdir and not os.path.exists(output_subdir):
+                os.makedirs(output_subdir)
+
+            if is_local:
+                input_path = os.path.join(repo_path, kicad_project_dir, filename)
+                if not os.path.exists(input_path):
+                    continue
+                shutil.copyfile(input_path, output_path)
+            else:
+                cmd = ["fossil", "cat", "-r", revision, os.path.join(prj_path, filename)]
+                stdout, stderr = settings.run_cmd(repo_path, cmd)
+                if not stdout:
+                    continue
+                with open(output_path, "w") as fout:
+                    fout.write(stdout)
+
+    @staticmethod
+    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
+        """Given two Fossil artifacts, write out all kicad_sch files for each
+        revision to its respective directory (named after the artifact)."""
+
+        if scm.is_working_copy_page(commit_a, page_filename):
+            commit_a = page_filename
+
+        if scm.is_working_copy_page(commit_b, page_filename):
+            commit_b = page_filename
+
+        if not commit_a == page_filename:
+            artifact1 = commit_a.split(" ")[0][:6]
+        else:
+            artifact1 = generic_scm.WORKING_COPY_DIR
+
+        if not commit_b == page_filename:
+            artifact2 = commit_b.split(" ")[0][:6]
+        else:
+            artifact2 = generic_scm.WORKING_COPY_DIR
+
+        # Using this to fix the path when there is no subproject
+        prj_path = kicad_project_dir + "/"
+        if kicad_project_dir == ".":
+            prj_path = ""
+
+        cache1 = scm.read_revision_cache(
+            settings.output_dir, artifact1, generic_scm.SCH_CACHE, "fossil",
+            repo_path, artifact1, kicad_project_dir, page_filename,
+        )
+        cache2 = scm.read_revision_cache(
+            settings.output_dir, artifact2, generic_scm.SCH_CACHE, "fossil",
+            repo_path, artifact2, kicad_project_dir, page_filename,
+        )
+
+        if (cache1 is None or cache2 is None) and (not commit_a == page_filename) and (not commit_b == page_filename):
+            cmd = ["fossil", "diff", "--brief", "-r", artifact1, "--to", artifact2]
+
+            stdout, stderr = settings.run_cmd(repo_path, cmd)
+            changed = any(line.endswith(".kicad_sch") for line in stdout.splitlines())
+
+            if not changed:
+                # Just show a message, but then carry on so the files still get written.
+                print("\nThere is no difference in .kicad_sch file in selected commits")
+
+        outputDir1 = os.path.join(
+            settings.output_dir, artifact1
+        )
+        if not os.path.exists(outputDir1):
+            os.makedirs(outputDir1)
+
+        outputDir2 = os.path.join(
+            settings.output_dir, artifact2
+        )
+        if not os.path.exists(outputDir2):
+            os.makedirs(outputDir2)
+
+        if cache1 is None:
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, artifact1, commit_a == page_filename, page_filename)
+            scm.write_revision_cache(
+                settings.output_dir, artifact1, generic_scm.SCH_CACHE, "fossil",
+                repo_path, artifact1, kicad_project_dir, None,
+            )
+
+        if cache2 is None:
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, artifact2, commit_b == page_filename, page_filename)
+            scm.write_revision_cache(
+                settings.output_dir, artifact2, generic_scm.SCH_CACHE, "fossil",
+                repo_path, artifact2, kicad_project_dir, None,
+            )
+
+    @staticmethod
     def get_artefacts(repo_path, kicad_project_dir, board_filename):
         """Returns list of artifacts from a directory"""
 
