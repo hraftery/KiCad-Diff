@@ -7,9 +7,9 @@
 # overrides the remote URL (for local testing).
 #
 # The badges branch holds one small JSON file per KiCad version, so the four
-# release workflows write disjoint files, but concurrent pushes to the same
-# branch can still be rejected as non-fast-forward: a rejected push refetches
-# the branch and retries with the updated tip.
+# matrix jobs write disjoint files, but concurrent pushes to the same branch
+# can still be rejected as non-fast-forward: a rejected push refetches the
+# branch and retries with the updated tip.
 set -euo pipefail
 
 : "${BADGE_FILE:?BADGE_FILE is required}"

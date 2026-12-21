@@ -1,9 +1,9 @@
 # KiCad-Diff
 
-[![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
-[![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
-[![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
-[![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-10.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
+[![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
+[![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
+[![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
+[![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
 
 Visually compare revisions of KiCad schematic and board files.
 
@@ -192,10 +192,9 @@ gh run watch
 ```
 
 Each check publishes its result as a shields.io endpoint JSON file on the `badges`
-branch (`kicad-7.json` to `kicad-10.json`). The badges at the top of this README
-read from there. The workflow's own status badge
-(`.../actions/workflows/release.yml/badge.svg`) is aggregate: it is red if any
-KiCad version fails.
+branch (`kicad-7.json` to `kicad-10.json`). A release stamps those results with the
+version tag into `docs/badges/` in the release commit, and the badges at the top of
+this README read the released copies from `master`.
 
 ### Create Release
 
@@ -206,6 +205,7 @@ release/release.sh
 ```
 
 The script prompts for the version bump and release notes, then checks whether the last
-release check workflow run succeeded. It then prepends the release notes to
-`RELEASE_NOTES.md`, commits the change, creates an annotated `vX.Y.Z` tag and pushes
-the tagged commit.
+release check workflow run succeeded (asking before continuing if not). It stamps the
+badge JSON from the `badges` branch with the new version into `docs/badges/`, prepends
+the release notes to `RELEASE_NOTES.md`, commits, creates an annotated `vX.Y.Z` tag and
+pushes the tagged commit.

@@ -5,9 +5,10 @@ set -euo pipefail
 # Releases in this repository are defined by a tag with the version number as its     #
 # name and the release notes as its description. This script creates a new release.   #
 # First it checks that master is clean and pushed, and that the last release workflow #
-# run was successful. It then prompts for the release notes and version bump, and     #
-# updates RELEASE_NOTES.md, commits, tags and pushes the release. The result is a new #
-# commit with just the RELEASE_NOTES.md change and the new version tag.               #
+# run was successful. It then prompts for the release notes and version bump, stamps  #
+# the latest check badges into docs/badges/, updates RELEASE_NOTES.md, commits, tags  #
+# and pushes the release. The result is a new commit with the release notes and badge #
+# changes and the new version tag.                                                    #
 #######################################################################################
 
 # Execute all commands from the repo root.
@@ -142,6 +143,39 @@ if [[ "$workflow_ok" -ne 1 ]]; then
   fi
 fi
 
+###############################################
+# Stamp latest check badges into docs/badges/ #
+
+badge_branch="${BADGE_BRANCH:-badges}"
+badges_ok=0
+badges_tmp="$(mktemp -d)"
+trap 'rm -rf "$badges_tmp"' EXIT
+
+if ! git fetch origin "$badge_branch" --quiet 2>/dev/null; then
+  echo "Warning: could not fetch '$badge_branch'; docs/badges will not be updated." >&2
+elif ! badge_files=$(git ls-tree --name-only "origin/$badge_branch" | grep -E '^kicad-[0-9]+\.json$'); then
+  echo "Warning: no badge JSON found on '$badge_branch'; docs/badges will not be updated." >&2
+else
+  badges_ok=1
+  for badge_file in $badge_files; do
+    if ! git show "origin/$badge_branch:$badge_file" > "$badges_tmp/source.json" ||
+       ! python3 release/ci/stamp_badge.py "$version" "$badges_tmp/source.json" "$badges_tmp/$badge_file"; then
+      echo "Warning: could not stamp $badge_file; docs/badges will not be updated." >&2
+      badges_ok=0
+      break
+    fi
+  done
+fi
+
+if [[ "$badges_ok" -eq 1 ]]; then
+  mkdir -p docs/badges
+  rm -f docs/badges/kicad-[0-9]*.json
+  cp "$badges_tmp"/kicad-[0-9]*.json docs/badges/
+  echo "Stamped check results into docs/badges for $version."
+fi
+rm -rf "$badges_tmp"
+trap - EXIT
+
 ###################################
 # Update release notes, commit, tag and push #
 
@@ -158,6 +192,9 @@ mv "$notes_tmp" RELEASE_NOTES.md
 trap - EXIT
 
 git add RELEASE_NOTES.md
+if [[ "$badges_ok" -eq 1 ]]; then
+  git add docs/badges
+fi
 git commit -m "Release $version"
 git tag -a "$version" -m "$release_notes"
 
@@ -168,4 +205,4 @@ git push --atomic origin "$release_branch" "refs/tags/$version"
 
 echo ""
 echo "Released $version and pushed $release_branch and tag to origin."
-echo "The RELEASE_NOTES.md-only release commit does not trigger the release workflow."
+echo "The release commit only touches files ignored by the release workflow, so it does not trigger a check run."

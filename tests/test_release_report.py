@@ -1,12 +1,15 @@
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO_ROOT, "release", "ci", "run_release_tests.py")
 PUBLISH = os.path.join(REPO_ROOT, "release", "ci", "publish_badge.sh")
+STAMP = os.path.join(REPO_ROOT, "release", "ci", "stamp_badge.py")
+RELEASE = os.path.join(REPO_ROOT, "release", "release.sh")
 
 
 def load_script():
@@ -142,3 +145,128 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
     assert sorted(
         git_bare(bare, "ls-tree", "-r", "--name-only", "badges").split()
     ) == ["kicad-7.json", "kicad-9.json"]
+
+
+def test_stamp_badge_prepends_version(tmp_path):
+    source = tmp_path / "badge.json"
+    dest = tmp_path / "stamped.json"
+    source.write_text(
+        '{"schemaVersion": 1, "label": "KiCad 9", "message": "12 passed", '
+        '"color": "brightgreen"}\n'
+    )
+    result = subprocess.run(
+        [sys.executable, STAMP, "v1.2.3", str(source), str(dest)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(dest.read_text()) == {
+        "schemaVersion": 1,
+        "label": "KiCad 9",
+        "message": "v1.2.3 \u00b7 12 passed",
+        "color": "brightgreen",
+    }
+
+
+def release_env():
+    return dict(
+        os.environ,
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_AUTHOR_NAME="Test",
+        GIT_AUTHOR_EMAIL="test@example.com",
+        GIT_COMMITTER_NAME="Test",
+        GIT_COMMITTER_EMAIL="test@example.com",
+    )
+
+
+def git_repo(repo, *args, input=None):
+    return subprocess.run(
+        ["git"] + list(args),
+        cwd=str(repo), input=input, env=release_env(),
+        check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    ).stdout
+
+
+def prepare_release_repo(tmp_path, badges):
+    bare = tmp_path / "remote.git"
+    repo = tmp_path / "repo"
+    subprocess.run(
+        ["git", "init", "-q", "--bare", "-b", "master", str(bare)],
+        check=True, env=release_env(),
+    )
+    subprocess.run(
+        ["git", "init", "-q", "-b", "master", str(repo)],
+        check=True, env=release_env(),
+    )
+    (repo / "release" / "ci").mkdir(parents=True)
+    shutil.copy2(RELEASE, repo / "release" / "release.sh")
+    shutil.copy2(STAMP, repo / "release" / "ci" / "stamp_badge.py")
+    (repo / "README.md").write_text("title\n")
+    git_repo(repo, "config", "user.name", "Test")
+    git_repo(repo, "config", "user.email", "test@example.com")
+    git_repo(repo, "add", ".")
+    git_repo(repo, "commit", "-q", "-m", "Initial")
+    git_repo(repo, "remote", "add", "origin", str(bare))
+    git_repo(repo, "push", "-q", "-u", "origin", "master")
+    if badges:
+        entries = ""
+        for name, badge in badges.items():
+            blob = git_repo(
+                repo, "hash-object", "-w", "--stdin",
+                input=json.dumps(badge) + "\n",
+            ).strip()
+            entries += "100644 blob {}\t{}\n".format(blob, name)
+        tree = git_repo(repo, "mktree", input=entries).strip()
+        commit = git_repo(repo, "commit-tree", tree, "-m", "Badges").strip()
+        git_repo(repo, "push", "-q", "origin", "{}:refs/heads/badges".format(commit))
+    return repo, bare
+
+
+def run_release(repo):
+    return subprocess.run(
+        ["bash", str(repo / "release" / "release.sh")],
+        cwd=str(repo), input="patch\nTest notes\n\ny\n",
+        env=release_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def test_release_commits_stamped_badges(tmp_path):
+    repo, bare = prepare_release_repo(tmp_path, {
+        "kicad-7.json": {
+            "schemaVersion": 1, "label": "KiCad 7",
+            "message": "5 passed", "color": "brightgreen",
+        },
+        "kicad-9.json": {
+            "schemaVersion": 1, "label": "KiCad 9",
+            "message": "1 failed, 2 passed", "color": "red",
+        },
+    })
+    result = run_release(repo)
+    assert result.returncode == 0, result.stderr
+    changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
+    assert sorted(changed) == [
+        "RELEASE_NOTES.md",
+        "docs/badges/kicad-7.json",
+        "docs/badges/kicad-9.json",
+    ]
+    released = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-9.json"))
+    assert released == {
+        "schemaVersion": 1,
+        "label": "KiCad 9",
+        "message": "v0.0.1 \u00b7 1 failed, 2 passed",
+        "color": "red",
+    }
+    older = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-7.json"))
+    assert older["message"] == "v0.0.1 \u00b7 5 passed"
+    raw = json.loads(git_bare(bare, "show", "badges:kicad-9.json"))
+    assert raw["message"] == "1 failed, 2 passed"
+
+
+def test_release_without_badges_branch_still_releases(tmp_path):
+    repo, bare = prepare_release_repo(tmp_path, {})
+    result = run_release(repo)
+    assert result.returncode == 0, result.stderr
+    assert "docs/badges will not be updated" in result.stderr
+    changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
+    assert changed == ["RELEASE_NOTES.md"]

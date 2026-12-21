@@ -4,7 +4,7 @@
 # release-notes, docs and tests-only pushes) and on manual dispatch. It runs
 # the release-check.yml helper once per supported KiCad major version, which
 # runs the fixture tests and publishes its own badges/kicad-<major>.json
-# document, so the README badges stay per-version.
+# document to the badges branch for later use by the release.
 #
 # See release-check.yml header for details.
 

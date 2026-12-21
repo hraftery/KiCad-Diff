@@ -98,19 +98,31 @@ push-triggered runs, so a manual dispatch with a different `fixtures_ref`
 cannot repaint the badge. The script runs after the tests, even when they
 failed.
 
+When a release is made, the latest badges in the `badges` branch are fetched
+by `release/release.sh` and commited to `docs/badges/` in the release commit.
+So the badge shows the last release result even when a later push to `master`
+has a different result.
+
 The README then uses shields.io endpoint badges reading those files:
 
 ```
-https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-9.json
+https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json
 ```
 
-GitHub's native workflow status badge works without the publish step, but
-it is aggregate (it is red if any KiCad version fails) and shows
-passing/failing only:
+GitHub's native workflow status badge works without the publish step, but it
+tracks the latest `master` run rather than the last release, is aggregate (it
+is red if any KiCad version fails) and only shows passing/failing:
 
 ```
 https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml/badge.svg?branch=master&event=push
 ```
+
+Note that the publish step could be removed: if the workflow always creates
+a run artefact (instead of only on failure like now), the release script
+could download it and extract the badges from there. That would do away with
+the publish script and the badges branch (and `contents: write`). Not done
+for now because it's a bit more fragile - the artefacts expire, and fetching
+them has a few more dependencies.
 
 ## Running locally
 
