@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the KiCad-Diff release fixtures against one installed KiCad version.
+"""Run the KiCad-Diff release checks against one installed KiCad version.
 
 Note this is **AI written**. It looks about 3x longer than I expected, so
 if there's stuff that can be stripped out I'd be glad to see it.
@@ -19,6 +19,11 @@ The script only uses the Python standard library. It invokes ``kidiff`` with
 the same Python interpreter, so run it with the interpreter that has wxPython
 and the KiCad Python tools available (on the Linux release VMs this is the
 system ``python3``).
+
+``--json-out`` writes a machine-readable summary of the run (one ``results``
+entry per fixture/SCM/case) and ``--badge-out`` writes a shields.io endpoint
+badge document derived from it. Both are written even when the run fails or
+errors, so a CI job can publish the failing result as a badge.
 """
 
 import argparse
@@ -40,6 +45,8 @@ GIT_REV2_DATE = "2020-01-02T00:00:00+0000"
 FOSSIL_KEEP = {".fslckout", "_FOSSIL_", ".fossil"}
 SVN_KEEP = {".svn"}
 
+SUMMARY_SCHEMA = "kidiff-release-summary/1"
+
 SCM_TOOLS = {
     "git": ["git"],
     "svn": ["svn", "svnadmin"],
@@ -49,6 +56,57 @@ SCM_TOOLS = {
 
 class ReleaseError(RuntimeError):
     pass
+
+
+def utc_now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def write_json(path, document):
+    """Write a JSON document to path atomically, creating its directory."""
+
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(document, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(temporary, path)
+
+
+def record_result(summary, fixture_id, scm, case, status, seconds=None, error=None):
+    summary["results"].append({
+        "fixture": fixture_id,
+        "scm": scm,
+        "case": case,
+        "status": status,
+        "seconds": None if seconds is None else round(seconds, 3),
+        "error": error,
+    })
+
+
+def badge_document(summary):
+    """Build the shields.io endpoint badge for a run summary."""
+
+    major = summary.get("kicad_major")
+    totals = summary.get("totals") or {}
+    status = summary.get("status")
+    if status == "passed":
+        message = "{} passed".format(totals.get("passed", 0))
+        color = "brightgreen"
+    elif status == "failed":
+        message = "{} failed".format(totals.get("failed", 0))
+        if totals.get("passed"):
+            message += ", {} passed".format(totals["passed"])
+        color = "red"
+    else:
+        message = "error"
+        color = "lightgrey"
+    return {
+        "schemaVersion": 1,
+        "label": "KiCad {}".format(major) if major else "release check",
+        "message": message,
+        "color": color,
+    }
 
 
 def run_cmd(cmd, cwd=None, env=None, stdin=None, timeout=600):
@@ -473,11 +531,19 @@ def parse_args(argv=None):
         default=1800,
         help="Timeout per kidiff run in seconds (default: 1800)",
     )
+    parser.add_argument(
+        "--json-out",
+        help="Write a run summary JSON to this path (also on failure/error)",
+    )
+    parser.add_argument(
+        "--badge-out",
+        help="Write a shields.io endpoint badge JSON to this path (also on failure/error)",
+    )
     return parser.parse_args(argv), repo_root
 
 
-def main(argv=None):
-    args, repo_root = parse_args(argv)
+def run(args, repo_root, summary):
+    """Run the selected fixtures, appending results to summary. Returns exit code."""
 
     bin_dir = os.path.join(repo_root, "bin")
     os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
@@ -497,118 +563,178 @@ def main(argv=None):
     print("repo:     {}".format(repo_root), flush=True)
     print("fixtures: {}".format(os.path.abspath(args.fixtures)), flush=True)
 
-    try:
-        require_tools(["kicad-cli", "plot_kicad_pcb"])
-        kicad_cli = shutil.which("kicad-cli")
-        detected_major, version_text = detect_kicad_major(kicad_cli)
-        print("kicad-cli: {} (reports {})".format(kicad_cli, version_text), flush=True)
-        if args.kicad_major is not None and args.kicad_major != detected_major:
-            raise ReleaseError(
-                "requested KiCad {} but kicad-cli reports {}".format(
-                    args.kicad_major, version_text
-                )
+    require_tools(["kicad-cli", "plot_kicad_pcb"])
+    kicad_cli = shutil.which("kicad-cli")
+    detected_major, version_text = detect_kicad_major(kicad_cli)
+    print("kicad-cli: {} (reports {})".format(kicad_cli, version_text), flush=True)
+    if args.kicad_major is not None and args.kicad_major != detected_major:
+        raise ReleaseError(
+            "requested KiCad {} but kicad-cli reports {}".format(
+                args.kicad_major, version_text
             )
-        major = args.kicad_major or detected_major
+        )
+    major = args.kicad_major or detected_major
+    summary["kicad_major"] = major
+    summary["kicad_version"] = version_text
 
-        wx_check = run_cmd([args.kidiff_python, "-c", "import wx"], timeout=60)
-        if wx_check.returncode != 0:
-            raise ReleaseError(
-                "{} cannot import wxPython:\n{}".format(args.kidiff_python, wx_check.stdout)
-            )
+    wx_check = run_cmd([args.kidiff_python, "-c", "import wx"], timeout=60)
+    if wx_check.returncode != 0:
+        raise ReleaseError(
+            "{} cannot import wxPython:\n{}".format(args.kidiff_python, wx_check.stdout)
+        )
 
-        scms = args.scm or list(SCM_TOOLS)
+    scms = args.scm or list(SCM_TOOLS)
+    for scm in scms:
+        require_tools(SCM_TOOLS[scm])
+
+    fixtures = load_manifest(args.fixtures)
+    fixtures = [item for item in fixtures if item.get("kicad_major") == major]
+    if args.fixture:
+        fixtures = [
+            item for item in fixtures
+            if any(needle in item["id"] for needle in args.fixture)
+        ]
+    if not fixtures:
+        raise ReleaseError("no fixtures selected for KiCad {}".format(major))
+
+    summary["fixtures"] = [item["id"] for item in fixtures]
+    summary["scms"] = scms
+
+    print("kiCad major: {}; fixtures: {}; SCMs: {}".format(
+        major, ", ".join(item["id"] for item in fixtures), ", ".join(scms)
+    ), flush=True)
+
+    first_fixture = fixtures[0]
+    failures = []
+    passed = 0
+
+    for fixture in fixtures:
         for scm in scms:
-            require_tools(SCM_TOOLS[scm])
+            combo_name = "{}-{}".format(fixture["id"].replace("/", "_"), scm)
+            combo_dir = os.path.join(runs_dir, combo_name)
+            os.makedirs(combo_dir, exist_ok=True)
 
-        fixtures = load_manifest(args.fixtures)
-        fixtures = [item for item in fixtures if item.get("kicad_major") == major]
-        if args.fixture:
-            fixtures = [
-                item for item in fixtures
-                if any(needle in item["id"] for needle in args.fixture)
-            ]
-        if not fixtures:
-            raise ReleaseError("no fixtures selected for KiCad {}".format(major))
+            cases = [("history", "rev_a", "rev_b")]
+            if fixture is first_fixture and not args.skip_working_copy:
+                cases.append(("wc", "rev_a", "wc"))
 
-        print("kiCad major: {}; fixtures: {}; SCMs: {}".format(
-            major, ", ".join(item["id"] for item in fixtures), ", ".join(scms)
-        ), flush=True)
+            combo_failed = False
+            try:
+                seeded = SEEDERS[scm](fixture, combo_dir)
+            except Exception as error:
+                combo_failed = True
+                message = "{} [{}] seeding failed: {}".format(
+                    fixture["id"], scm, error
+                )
+                failures.append(message)
+                record_result(
+                    summary, fixture["id"], scm, "seed", "failed", error=str(error)
+                )
+                print("[FAIL] {}".format(message), flush=True)
+                continue
 
-        first_fixture = fixtures[0]
-        failures = []
-        passed = 0
-
-        for fixture in fixtures:
-            for scm in scms:
-                combo_name = "{}-{}".format(fixture["id"].replace("/", "_"), scm)
-                combo_dir = os.path.join(runs_dir, combo_name)
-                os.makedirs(combo_dir, exist_ok=True)
-
-                cases = [("history", "rev_a", "rev_b")]
-                if fixture is first_fixture and not args.skip_working_copy:
-                    cases.append(("wc", "rev_a", "wc"))
-
-                combo_failed = False
+            for case_name, key_a, key_b in cases:
+                label = "{} [{}] {}".format(fixture["id"], scm, case_name)
+                revision_a = seeded[key_a]
+                revision_b = "wc" if key_b == "wc" else seeded[key_b]
+                output_dir = os.path.join(combo_dir, "out-" + case_name)
+                log_path = os.path.join(
+                    logs_dir, "{}-{}.log".format(combo_name, case_name)
+                )
                 try:
-                    seeded = SEEDERS[scm](fixture, combo_dir)
+                    elapsed = run_kidiff(
+                        repo_root,
+                        args.kidiff_python,
+                        fixture,
+                        seeded,
+                        scm,
+                        revision_a,
+                        revision_b,
+                        output_dir,
+                        log_path,
+                        args.timeout,
+                    )
+                    errors = verify_output(fixture, output_dir)
+                    if errors:
+                        raise ReleaseError("; ".join(errors))
                 except Exception as error:
                     combo_failed = True
-                    message = "{} [{}] seeding failed: {}".format(
-                        fixture["id"], scm, error
-                    )
+                    message = "{}: {} (log: {})".format(label, error, log_path)
                     failures.append(message)
-                    print("[FAIL] {}".format(message), flush=True)
-                    continue
-
-                for case_name, key_a, key_b in cases:
-                    label = "{} [{}] {}".format(fixture["id"], scm, case_name)
-                    revision_a = seeded[key_a]
-                    revision_b = "wc" if key_b == "wc" else seeded[key_b]
-                    output_dir = os.path.join(combo_dir, "out-" + case_name)
-                    log_path = os.path.join(
-                        logs_dir, "{}-{}.log".format(combo_name, case_name)
+                    record_result(
+                        summary, fixture["id"], scm, case_name, "failed",
+                        error=str(error),
                     )
-                    try:
-                        elapsed = run_kidiff(
-                            repo_root,
-                            args.kidiff_python,
-                            fixture,
-                            seeded,
-                            scm,
-                            revision_a,
-                            revision_b,
-                            output_dir,
-                            log_path,
-                            args.timeout,
-                        )
-                        errors = verify_output(fixture, output_dir)
-                        if errors:
-                            raise ReleaseError("; ".join(errors))
-                    except Exception as error:
-                        combo_failed = True
-                        message = "{}: {} (log: {})".format(label, error, log_path)
-                        failures.append(message)
-                        print("[FAIL] {}: {}".format(label, error), flush=True)
-                    else:
-                        passed += 1
-                        print("[PASS] {} ({:.1f}s)".format(label, elapsed), flush=True)
+                    print("[FAIL] {}: {}".format(label, error), flush=True)
+                else:
+                    passed += 1
+                    record_result(
+                        summary, fixture["id"], scm, case_name, "passed",
+                        seconds=elapsed,
+                    )
+                    print("[PASS] {} ({:.1f}s)".format(label, elapsed), flush=True)
 
-                if combo_failed:
-                    print("       kept artifacts in {}".format(combo_dir), flush=True)
-                elif not args.keep_work:
-                    shutil.rmtree(combo_dir, ignore_errors=True)
+            if combo_failed:
+                print("       kept artifacts in {}".format(combo_dir), flush=True)
+            elif not args.keep_work:
+                shutil.rmtree(combo_dir, ignore_errors=True)
 
-        print("", flush=True)
-        print("passed: {}, failed: {}".format(passed, len(failures)), flush=True)
-        if failures:
-            print("failures:", flush=True)
-            for failure in failures:
-                print(" - {}".format(failure), flush=True)
-            return 1
-        return 0
+    print("", flush=True)
+    print("passed: {}, failed: {}".format(passed, len(failures)), flush=True)
+    if failures:
+        print("failures:", flush=True)
+        for failure in failures:
+            print(" - {}".format(failure), flush=True)
+        return 1
+    return 0
+
+
+def main(argv=None):
+    args, repo_root = parse_args(argv)
+    summary = {
+        "schema": SUMMARY_SCHEMA,
+        "kicad_major": args.kicad_major,
+        "kicad_version": None,
+        "started_at": utc_now(),
+        "finished_at": None,
+        "status": "error",
+        "fixtures": [],
+        "scms": [],
+        "totals": {"passed": 0, "failed": 0},
+        "results": [],
+        "error": None,
+    }
+    exit_code = 1
+    try:
+        exit_code = run(args, repo_root, summary)
+        summary["status"] = "passed" if exit_code == 0 else "failed"
     except ReleaseError as error:
         print("ERROR: {}".format(error), file=sys.stderr, flush=True)
-        return 1
+        summary["status"] = "error"
+        summary["error"] = str(error)
+        exit_code = 1
+    finally:
+        passed = sum(
+            1 for item in summary["results"] if item["status"] == "passed"
+        )
+        summary["totals"] = {
+            "passed": passed,
+            "failed": len(summary["results"]) - passed,
+        }
+        summary["finished_at"] = utc_now()
+        try:
+            if args.json_out:
+                write_json(args.json_out, summary)
+            if args.badge_out:
+                write_json(args.badge_out, badge_document(summary))
+        except OSError as error:
+            print(
+                "ERROR: could not write JSON report: {}".format(error),
+                file=sys.stderr,
+                flush=True,
+            )
+            exit_code = 1
+    return exit_code
 
 
 if __name__ == "__main__":

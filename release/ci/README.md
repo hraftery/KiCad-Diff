@@ -1,15 +1,21 @@
 # Release tests
 
 `.github/workflows/release.yml` runs `release/ci/run_release_tests.py` against
-the private `KiCad-Diff_Fixtures` corpus for each supported KiCad major
-version (7, 8, 9 and 10).
+the private `KiCad-Diff_Fixtures` corpus for the supported KiCad major versions
+(7, 8, 9 and 10). It is the only workflow file with triggers: a matrix job per
+KiCad version calls the reusable job in `.github/workflows/release-check.yml`,
+so each version runs independently (`fail-fast: false`) and publishes its own
+badge document.
 
-The workflow runs on GitHub-hosted `ubuntu-24.04` runners. Ubuntu 24.04 is
-pinned rather than using `ubuntu-latest` because the KiCad 7/8 PPAs do not
-publish packages for newer Ubuntu series.
+It runs on pushes to `master` (except pushes that only touch
+`RELEASE_NOTES.md`, `docs/` or `tests/`) and on manual dispatch.
 
-Each job installs the matching KiCad major version, `python3-wxgtk4.0`, and
-the SCM tools (`git`, `svn`/`svnadmin`, `fossil`) before running the fixtures.
+The jobs run on GitHub-hosted `ubuntu-24.04` runners. Ubuntu 24.04 is pinned
+rather than using `ubuntu-latest` because the KiCad 7/8 PPAs do not publish
+packages for newer Ubuntu series.
+
+Each job installs the matching KiCad major version, `python3-wxgtk4.0`, and the
+SCM tools (`git`, `svn`/`svnadmin`, `fossil`) before running the fixtures.
 KiCad 7 comes from Ubuntu 24.04's universe repository; KiCad 8, 9 and 10 come
 from the official KiCad release PPAs.
 
@@ -35,6 +41,73 @@ KiCad version, and for each selected SCM:
 4. Successful per-combination directories are deleted; failed ones and all
    logs are kept and uploaded as a workflow artifact.
 
+## JSON output
+
+`run_release_tests.py` can write two JSON files. Both are written even when
+tests fail or the run errors out, so CI can publish the failure as a badge.
+
+- `--json-out PATH` writes the run summary:
+
+  ```json
+  {
+    "schema": "kidiff-release-summary/1",
+    "kicad_major": 9,
+    "kicad_version": "9.0.9",
+    "started_at": "2026-12-21T10:00:00Z",
+    "finished_at": "2026-12-21T10:20:00Z",
+    "status": "failed",
+    "fixtures": ["v9/video"],
+    "scms": ["git"],
+    "totals": {"passed": 1, "failed": 1},
+    "results": [
+      {"fixture": "v9/video", "scm": "git", "case": "history",
+       "status": "passed", "seconds": 12.3, "error": null},
+      {"fixture": "v9/video", "scm": "git", "case": "wc",
+       "status": "failed", "seconds": null, "error": "..."}
+    ],
+    "error": null
+  }
+  ```
+
+  `status` is `passed`, `failed` (one or more cases failed) or `error` (the
+  run could not start or crashed; `error` then holds the message). There is one
+  `results` entry per fixture/SCM/case; a seeding failure is recorded as a
+  `"case": "seed"` entry.
+
+- `--badge-out PATH` writes a shields.io endpoint document derived from the
+  summary:
+
+  ```json
+  {"schemaVersion": 1, "label": "KiCad 9", "message": "1 failed, 1 passed", "color": "red"}
+  ```
+
+  Passing runs show `<passed> passed` in `brightgreen`; runs that never started
+  show `error` in `lightgrey`.
+
+## Badges
+
+Each matrix job publishes its `--badge-out` document to the `badges` branch as
+`kicad-<major>.json` with `release/ci/publish_badge.sh` (only on push-triggered
+runs, so a manual dispatch with a different `fixtures_ref` cannot repaint the
+badge). The script runs after the tests, even when they failed, and retries a
+rejected push by refetching the branch; `fail-fast: false` keeps the other KiCad
+versions updating when one fails.
+
+The README badges are shields.io endpoint badges reading those files:
+
+```
+https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-9.json
+```
+
+Until the first push-triggered run creates the `badges` branch, shields.io
+reports the badge as invalid. The workflow's native status badge works without
+the branch, but is aggregate — it is red if any KiCad version fails — and shows
+passing/failing only:
+
+```
+https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml/badge.svg?branch=master&event=push
+```
+
 ## Running locally
 
 The runner defaults to the sibling `KiCad-Diff_Fixtures` checkout.
@@ -45,7 +118,9 @@ export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS/":"${PATH}"
 python3 release/ci/run_release_tests.py \
   --fixtures ../KiCad-Diff_Fixtures \
   --kicad-major 9 \
-  --scm git
+  --scm git \
+  --json-out /tmp/summary.json \
+  --badge-out /tmp/badge.json
 ```
 
 Useful options:
@@ -56,3 +131,12 @@ Useful options:
 - `--keep-work` keeps successful outputs too.
 - `--skip-working-copy` skips the `rev1`-vs-working-copy case.
 - `--kidiff-python PATH` selects the Python interpreter that runs `kidiff`.
+- `--json-out PATH` / `--badge-out PATH` write the JSON files described above.
+
+`publish_badge.sh` can be exercised against any git remote by setting
+`BADGE_REMOTE`:
+
+```bash
+BADGE_FILE=/tmp/badge.json KICAD_MAJOR=9 BADGE_REMOTE=path/to/bare.git \
+  release/ci/publish_badge.sh
+```

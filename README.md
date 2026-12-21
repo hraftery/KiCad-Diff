@@ -1,5 +1,10 @@
 # KiCad-Diff
 
+[![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
+[![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
+[![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
+[![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-10.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml)
+
 Visually compare revisions of KiCad schematic and board files.
 
 The sheets of a schematic and the layers of a board in a KiCad project are both exported to SVG, and the output is presented as a gallery of images on a web page. Clicking on a tile presents a visual diff that can be zoomed and panned, with differences highlighted using colour.
@@ -185,6 +190,12 @@ The workflow can also be run manually from the GitHub interface, or with `gh` li
 gh workflow run release.yml --ref master -f fixtures_ref=main
 gh run watch
 ```
+
+Each check publishes its result as a shields.io endpoint JSON file on the `badges`
+branch (`kicad-7.json` to `kicad-10.json`). The badges at the top of this README
+read from there. The workflow's own status badge
+(`.../actions/workflows/release.yml/badge.svg`) is aggregate: it is red if any
+KiCad version fails.
 
 ### Create Release
 
