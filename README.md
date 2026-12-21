@@ -1,10 +1,10 @@
 # KiCad-Diff
 
 [![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json)](https://github.com/hraftery/KiCad-Diff/tags)
-[![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
-[![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
-[![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
-[![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
+[![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
+[![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
+[![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
+[![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
 
 Visually compare revisions of KiCad schematic and board files.
 
