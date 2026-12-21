@@ -325,11 +325,22 @@ def prepare_release_repo(tmp_path, badges):
     return repo, bare
 
 
-def run_release(repo):
+def release_test_env(repo):
+    fake_bin = repo.parent / "fake-bin"
+    fake_bin.mkdir(exist_ok=True)
+    gh = fake_bin / "gh"
+    gh.write_text("#!/bin/sh\necho 'gh unavailable' >&2\nexit 1\n")
+    gh.chmod(0o755)
+    env = release_env()
+    env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+def run_release(repo, input_text="y\npatch\nTest notes\n\n"):
     return subprocess.run(
         ["bash", str(repo / "release" / "release.sh")],
-        cwd=str(repo), input="patch\nTest notes\n\ny\n",
-        env=release_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        cwd=str(repo), input=input_text,
+        env=release_test_env(repo), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True,
     )
 
@@ -392,6 +403,17 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     }
     raw = json.loads(git_bare(bare, "show", "badges:kicad-9.json"))
     assert raw["message"] == "2/3 passed"
+
+
+def test_release_checks_workflow_before_release_notes(tmp_path):
+    repo, bare = prepare_release_repo(tmp_path, {})
+    result = run_release(repo, input_text="n\n")
+    assert result.returncode == 1
+    assert "Aborted." in result.stderr
+    assert "Version bump" not in result.stdout
+    assert "Release note dot points" not in result.stdout
+    assert not (repo / "RELEASE_NOTES.md").exists()
+    assert git_bare(bare, "tag").split() == []
 
 
 def test_release_without_badges_branch_still_releases(tmp_path):

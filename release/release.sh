@@ -4,11 +4,10 @@ set -euo pipefail
 #######################################################################################
 # Releases in this repository are defined by a tag with the version number as its     #
 # name and the release notes as its description. This script creates a new release.   #
-# First it checks that master is clean and pushed, and that the last release workflow #
-# run was successful. It then:                                                        #
-#  1. prompts for the release notes and version bump                                  #
-#  2. copies the latest check badges into docs/badges/ and writes the version         #
-#     badge into docs/badges/release.json                                             #
+# First it checks that master is clean and pushed, and that the last release          #
+# workflow run was successful. It then:                                               #
+#  1. prompts for the version bump and release notes                                  #
+#  2. copies the latest check badges into docs/badges/                                #
 #  3. updates kidiff/__init__.py and RELEASE_NOTES.md                                 #
 #  4. commits, tags and pushes the release.                                           #
 # The result is a new commit with the version and badge changes, with the new tag.    #
@@ -40,6 +39,47 @@ remote_sha=$(git rev-parse "origin/$release_branch")
 if [[ "$local_sha" != "$remote_sha" ]]; then
   echo "Local $release_branch is not in sync with origin/$release_branch. Push or pull first." >&2
   exit 1
+fi
+
+###################################################
+# Check the last release workflow run for success #
+
+workflow_ok=0
+if ! command -v gh >/dev/null 2>&1; then
+  echo "Warning: gh is not installed; cannot check the last release workflow run." >&2
+elif ! run_info=$(gh run list \
+  --workflow release.yml \
+  --branch "$release_branch" \
+  --limit 1 \
+  --json status,conclusion,url \
+  --jq '.[0] // empty | [(.status // ""), (.conclusion // ""), (.url // "")] | join("|")' 2>&1); then
+  echo "Warning: could not check the last release workflow run: $run_info" >&2
+elif [[ -z "$run_info" ]]; then
+  echo "Warning: no release workflow runs found for $release_branch." >&2
+else
+  IFS='|' read -r run_status run_conclusion run_url <<< "$run_info"
+  if [[ "$run_status" == "completed" && "$run_conclusion" == "success" ]]; then
+    workflow_ok=1
+    if [[ -n "$run_url" ]]; then
+      echo "Last release workflow run succeeded: $run_url"
+    else
+      echo "Last release workflow run succeeded."
+    fi
+  else
+    echo "Warning: last release workflow run result is not success (status: $run_status, conclusion: ${run_conclusion:-none})." >&2
+    if [[ -n "$run_url" ]]; then
+      echo "See $run_url" >&2
+    fi
+  fi
+fi
+
+if [[ "$workflow_ok" -ne 1 ]]; then
+  answer=""
+  read -rp "Continue release anyway? [y/N]: " answer || true
+  if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
+    echo "Aborted." >&2
+    exit 1
+  fi
 fi
 
 ##################################
@@ -103,47 +143,6 @@ release_notes="${release_notes%$'\n'}"
 if [[ -z "$release_notes" ]]; then
   echo "No release notes entered, aborting." >&2
   exit 1
-fi
-
-###################################################
-# Check the last release workflow run for success #
-
-workflow_ok=0
-if ! command -v gh >/dev/null 2>&1; then
-  echo "Warning: gh is not installed; cannot check the last release workflow run." >&2
-elif ! run_info=$(gh run list \
-  --workflow release.yml \
-  --branch "$release_branch" \
-  --limit 1 \
-  --json status,conclusion,url \
-  --jq '.[0] // empty | [(.status // ""), (.conclusion // ""), (.url // "")] | join("|")' 2>&1); then
-  echo "Warning: could not check the last release workflow run: $run_info" >&2
-elif [[ -z "$run_info" ]]; then
-  echo "Warning: no release workflow runs found for $release_branch." >&2
-else
-  IFS='|' read -r run_status run_conclusion run_url <<< "$run_info"
-  if [[ "$run_status" == "completed" && "$run_conclusion" == "success" ]]; then
-    workflow_ok=1
-    if [[ -n "$run_url" ]]; then
-      echo "Last release workflow run succeeded: $run_url"
-    else
-      echo "Last release workflow run succeeded."
-    fi
-  else
-    echo "Warning: last release workflow run result is not success (status: $run_status, conclusion: ${run_conclusion:-none})." >&2
-    if [[ -n "$run_url" ]]; then
-      echo "See $run_url" >&2
-    fi
-  fi
-fi
-
-if [[ "$workflow_ok" -ne 1 ]]; then
-  answer=""
-  read -rp "Continue release anyway? [y/N]: " answer || true
-  if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
-    echo "Aborted." >&2
-    exit 1
-  fi
 fi
 
 ################################################
