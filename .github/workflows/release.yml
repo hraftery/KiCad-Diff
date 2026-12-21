@@ -22,6 +22,7 @@ on:
     branches:
       - master
     paths-ignore:
+      - README.md
       - RELEASE_NOTES.md
       - docs/**
       - kidiff/__init__.py
