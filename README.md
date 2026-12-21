@@ -181,7 +181,8 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 
 ### Release Checks
 
-A GitHub Actions workflow runs on every push to `master`, except docs/tests only pushes.
+A GitHub Actions workflow runs on every push to `master`, except pushes that only touch
+release notes, docs, tests or the version file.
 The workflow runs a set of project test fixtures for every supported KiCad version and
 SCM tool. See [release/ci/README.md](release/ci/README.md) for details.
 
@@ -208,5 +209,6 @@ release/release.sh
 The script prompts for the version bump and release notes, then checks whether the last
 release check workflow run succeeded (asking before continuing if not). It stamps the
 badge JSON from the `badges` branch with the new version and writes the release version
-badge into `docs/badges/`, prepends the release notes to `RELEASE_NOTES.md`, commits,
-creates an annotated `vX.Y.Z` tag and pushes the tagged commit.
+badge into `docs/badges/`, updates `__version__` in `kidiff/__init__.py`, prepends the
+release notes to `RELEASE_NOTES.md`, commits, creates an annotated `vX.Y.Z` tag and
+pushes the tagged commit.

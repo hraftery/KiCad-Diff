@@ -5,10 +5,12 @@ set -euo pipefail
 # Releases in this repository are defined by a tag with the version number as its     #
 # name and the release notes as its description. This script creates a new release.   #
 # First it checks that master is clean and pushed, and that the last release workflow #
-# run was successful. It then prompts for the release notes and version bump, stamps  #
-# the latest check badges into docs/badges/, updates RELEASE_NOTES.md, commits, tags  #
-# and pushes the release. The result is a new commit with the release notes and badge #
-# changes and the new version tag.                                                    #
+# run was successful. It then:                                                        #
+#  1. prompts for the release notes and version bump                                  #
+#  2. stamps the latest check badges into docs/badges/                                #
+#  3. updates kidiff/__init__.py and RELEASE_NOTES.md                                 #
+#  4. commits, tags and pushes the release.                                           #
+# The result is a new commit with the version and badge changes, with the new tag.    #
 #######################################################################################
 
 # Execute all commands from the repo root.
@@ -197,7 +199,9 @@ trap 'rm -f "$notes_tmp"' EXIT
 mv "$notes_tmp" RELEASE_NOTES.md
 trap - EXIT
 
-git add RELEASE_NOTES.md
+printf '__version__ = "%s"\n' "$version" > kidiff/__init__.py
+
+git add RELEASE_NOTES.md kidiff/__init__.py
 if [[ "$badges_ok" -eq 1 ]]; then
   git add docs/badges
 fi

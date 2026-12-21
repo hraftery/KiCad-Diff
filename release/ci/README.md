@@ -7,8 +7,8 @@ KiCad version calls the reusable job in `.github/workflows/release-check.yml`,
 so each version runs independently (`fail-fast: false`) and publishes its own
 badge document.
 
-It runs on pushes to `master` (except pushes that only touch
-`RELEASE_NOTES.md`, `docs/` or `tests/`) and on manual dispatch.
+It runs on pushes to `master` (except pushes that only touch non-executable
+stuff) and on manual dispatch.
 
 The jobs run on GitHub-hosted `ubuntu-24.04` runners. Ubuntu 24.04 is pinned
 rather than using `ubuntu-latest` because the KiCad 7/8 PPAs do not publish

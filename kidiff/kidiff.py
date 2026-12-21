@@ -18,6 +18,13 @@ import fnmatch
 import platform
 import errno
 
+# kidiff.py runs either as a standalone script (with kidiff/ on sys.path) or
+# as part of the kidiff package, so resolve the version from __init__.py both ways.
+try:
+    from . import __version__
+except ImportError:
+    from __init__ import __version__
+
 import board_diff
 import schematic_diff
 import file_cmp
@@ -1080,6 +1087,12 @@ def options_summary(args):
 
 def parse_cli_args():
     parser = argparse.ArgumentParser(description="Kicad PCB visual diffs.")
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version="kidiff {}".format(__version__),
+    )
     parser.add_argument("-a", metavar="COMMIT_A", type=str, help="Commit A hash/revision, or 'wc' for the local working copy")
     parser.add_argument("-b", metavar="COMMIT_B", type=str, help="Commit B hash/revision, or 'wc' for the local working copy")
     parser.add_argument("-g", "--gui", action="store_true", help="Use gui")

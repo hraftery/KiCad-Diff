@@ -214,6 +214,9 @@ def prepare_release_repo(tmp_path, badges):
     (repo / "release" / "ci").mkdir(parents=True)
     shutil.copy2(RELEASE, repo / "release" / "release.sh")
     shutil.copy2(STAMP, repo / "release" / "ci" / "stamp_badge.py")
+    (repo / "kidiff").mkdir()
+    version_file = os.path.join(REPO_ROOT, "kidiff", "__init__.py")
+    shutil.copy2(version_file, repo / "kidiff" / "__init__.py")
     (repo / "README.md").write_text("title\n")
     git_repo(repo, "config", "user.name", "Test")
     git_repo(repo, "config", "user.email", "test@example.com")
@@ -263,7 +266,11 @@ def test_release_commits_stamped_badges(tmp_path):
         "docs/badges/kicad-7.json",
         "docs/badges/kicad-9.json",
         "docs/badges/release.json",
+        "kidiff/__init__.py",
     ]
+    assert git_bare(bare, "show", "v0.0.1:kidiff/__init__.py") == (
+        '__version__ = "v0.0.1"\n'
+    )
     released = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-9.json"))
     assert released == {
         "schemaVersion": 1,
@@ -292,4 +299,4 @@ def test_release_without_badges_branch_still_releases(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "docs/badges will not be updated" in result.stderr
     changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
-    assert changed == ["RELEASE_NOTES.md"]
+    assert changed == ["RELEASE_NOTES.md", "kidiff/__init__.py"]

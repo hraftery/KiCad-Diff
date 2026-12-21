@@ -1,10 +1,11 @@
 # Release smoke tests for the private KiCad-Diff_Fixtures corpus.
 #
 # This is the workflow entry point. It triggers on pushes to master (skipping
-# release-notes, docs and tests-only pushes) and on manual dispatch. It runs
-# the release-check.yml helper once per supported KiCad major version, which
-# runs the fixture tests and publishes its own badges/kicad-<major>.json
-# document to the badges branch for later use by the release.
+# pushes that only touch release notes, docs, tests or the version file) and
+# on manual dispatch. It runs the release-check.yml helper once per supported
+# KiCad major version, which runs the fixture tests and publishes its own
+# badges/kicad-<major>.json document to the badges branch for later use by
+# the release.
 #
 # See release-check.yml header for details.
 
@@ -23,6 +24,7 @@ on:
     paths-ignore:
       - RELEASE_NOTES.md
       - docs/**
+      - kidiff/__init__.py
       - tests/**
 
 permissions:
