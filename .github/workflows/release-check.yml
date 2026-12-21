@@ -50,10 +50,10 @@ jobs:
 
     steps:
       - name: Check out KiCad-Diff
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out private fixtures
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/KiCad-Diff_Fixtures
           ref: ${{ inputs.fixtures_ref }}
@@ -103,7 +103,7 @@ jobs:
       # On failure, make a debug copy of the run directory for humans.
       - name: Upload failure artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-artifacts-kicad-${{ inputs.kicad_major }}
           path: ${{ runner.temp }}/kidiff-release
