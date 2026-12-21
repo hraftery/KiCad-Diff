@@ -1,5 +1,6 @@
 # KiCad-Diff
 
+[![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json)](https://github.com/hraftery/KiCad-Diff/tags)
 [![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
 [![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
 [![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/releases/latest)
@@ -206,6 +207,6 @@ release/release.sh
 
 The script prompts for the version bump and release notes, then checks whether the last
 release check workflow run succeeded (asking before continuing if not). It stamps the
-badge JSON from the `badges` branch with the new version into `docs/badges/`, prepends
-the release notes to `RELEASE_NOTES.md`, commits, creates an annotated `vX.Y.Z` tag and
-pushes the tagged commit.
+badge JSON from the `badges` branch with the new version and writes the release version
+badge into `docs/badges/`, prepends the release notes to `RELEASE_NOTES.md`, commits,
+creates an annotated `vX.Y.Z` tag and pushes the tagged commit.

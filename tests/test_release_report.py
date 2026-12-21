@@ -166,6 +166,19 @@ def test_stamp_badge_prepends_version(tmp_path):
         "color": "brightgreen",
     }
 
+    release_dest = tmp_path / "release.json"
+    release_result = subprocess.run(
+        [sys.executable, STAMP, "--release", "v1.2.3", str(release_dest)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    assert release_result.returncode == 0, release_result.stderr
+    assert json.loads(release_dest.read_text()) == {
+        "schemaVersion": 1,
+        "label": "release",
+        "message": "v1.2.3",
+        "color": "blue",
+    }
+
 
 def release_env():
     return dict(
@@ -249,6 +262,7 @@ def test_release_commits_stamped_badges(tmp_path):
         "RELEASE_NOTES.md",
         "docs/badges/kicad-7.json",
         "docs/badges/kicad-9.json",
+        "docs/badges/release.json",
     ]
     released = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-9.json"))
     assert released == {
@@ -259,6 +273,15 @@ def test_release_commits_stamped_badges(tmp_path):
     }
     older = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-7.json"))
     assert older["message"] == "v0.0.1 \u00b7 5 passed"
+    release_badge = json.loads(
+        git_bare(bare, "show", "v0.0.1:docs/badges/release.json")
+    )
+    assert release_badge == {
+        "schemaVersion": 1,
+        "label": "release",
+        "message": "v0.0.1",
+        "color": "blue",
+    }
     raw = json.loads(git_bare(bare, "show", "badges:kicad-9.json"))
     assert raw["message"] == "1 failed, 2 passed"
 

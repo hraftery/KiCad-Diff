@@ -167,10 +167,16 @@ else
   done
 fi
 
+if [[ "$badges_ok" -eq 1 ]] &&
+   ! python3 release/ci/stamp_badge.py --release "$version" "$badges_tmp/release.json"; then
+  echo "Warning: could not write release badge; docs/badges will not be updated." >&2
+  badges_ok=0
+fi
+
 if [[ "$badges_ok" -eq 1 ]]; then
   mkdir -p docs/badges
-  rm -f docs/badges/kicad-[0-9]*.json
-  cp "$badges_tmp"/kicad-[0-9]*.json docs/badges/
+  rm -f docs/badges/kicad-[0-9]*.json docs/badges/release.json
+  cp "$badges_tmp"/kicad-[0-9]*.json "$badges_tmp/release.json" docs/badges/
   echo "Stamped check results into docs/badges for $version."
 fi
 rm -rf "$badges_tmp"

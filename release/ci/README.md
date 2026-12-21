@@ -99,13 +99,15 @@ cannot repaint the badge. The script runs after the tests, even when they
 failed.
 
 When a release is made, the latest badges in the `badges` branch are fetched
-by `release/release.sh` and commited to `docs/badges/` in the release commit.
-So the badge shows the last release result even when a later push to `master`
-has a different result.
+by `release/release.sh` and commited to `docs/badges/` in the release commit,
+along with a `release.json` carrying the version string. So badges will show
+the last release result and version, even when a later push to `master` has
+a different result.
 
 The README then uses shields.io endpoint badges reading those files:
 
 ```
+https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json
 https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json
 ```
 
