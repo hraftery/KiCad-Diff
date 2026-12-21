@@ -1,10 +1,15 @@
 # KiCad-Diff
 
 [![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json)](https://github.com/hraftery/KiCad-Diff/tags)
-[![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
-[![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
-[![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
-[![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10.json)](https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster)
+
+[workflow-badge]: https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster
+
+| | Overall | git | svn | fossil |
+| --- | --- | --- | --- | --- |
+| KiCad 7 | [![KiCad 7](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7.json)][workflow-badge] | [![KiCad 7 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-git.json)][workflow-badge] | [![KiCad 7 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-svn.json)][workflow-badge] | [![KiCad 7 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-fossil.json)][workflow-badge] |
+| KiCad 8 | [![KiCad 8](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8.json)][workflow-badge] | [![KiCad 8 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-git.json)][workflow-badge] | [![KiCad 8 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-svn.json)][workflow-badge] | [![KiCad 8 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-fossil.json)][workflow-badge] |
+| KiCad 9 | [![KiCad 9](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json)][workflow-badge] | [![KiCad 9 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-git.json)][workflow-badge] | [![KiCad 9 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-svn.json)][workflow-badge] | [![KiCad 9 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-fossil.json)][workflow-badge] |
+| KiCad 10 | [![KiCad 10](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10.json)][workflow-badge] | [![KiCad 10 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-git.json)][workflow-badge] | [![KiCad 10 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-svn.json)][workflow-badge] | [![KiCad 10 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-fossil.json)][workflow-badge] |
 
 Visually compare revisions of KiCad schematic and board files.
 
@@ -193,9 +198,10 @@ gh workflow run release.yml --ref master -f fixtures_ref=main
 gh run watch
 ```
 
-Each check publishes its result as a shields.io endpoint JSON file on the `badges`
-branch (`kicad-7.json` to `kicad-10.json`). A release copies those results into
-`docs/badges/` and writes the release version badge into `docs/badges/release.json`;
+Each check publishes its results as shields.io endpoint JSON files on the `badges`
+branch: an overall `kicad-<major>.json` plus `kicad-<major>-<scm>.json` for git, svn
+and fossil (`kicad-7.json` to `kicad-10-fossil.json`). A release copies those results
+into `docs/badges/` and writes the release version badge into `docs/badges/release.json`;
 the badges at the top of this README read the released copies from `master`.
 
 ### Create Release

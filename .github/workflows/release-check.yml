@@ -9,7 +9,8 @@
 #
 # The job installs the matching KiCad major version, wxPython and the SCM
 # tools (git, Subversion, fossil) before running the fixture matrix, then
-# publishes a shields.io endpoint badge JSON to the badges branch.
+# publishes shields.io endpoint badge JSON files for the whole run and each
+# SCM to the badges branch.
 #
 # The private fixtures repo is checked out with a PAT stored as the
 # FIXTURES_TOKEN repository secret.
@@ -98,7 +99,7 @@ jobs:
             --kidiff-python /usr/bin/python3 \
             --work-dir "$RUNNER_TEMP/kidiff-release" \
             --json-out "$RUNNER_TEMP/kidiff-release/summary.json" \
-            --badge-out "$RUNNER_TEMP/kidiff-release/badge.json"
+            --badges-dir "$RUNNER_TEMP/kidiff-release/badges"
 
       # On failure, make a debug copy of the run directory for humans.
       - name: Upload failure artifacts
@@ -116,7 +117,7 @@ jobs:
       - name: Publish badge JSON
         if: always() && github.event_name == 'push'
         env:
-          BADGE_FILE: ${{ runner.temp }}/kidiff-release/badge.json
+          BADGE_DIR: ${{ runner.temp }}/kidiff-release/badges
           KICAD_MAJOR: ${{ inputs.kicad_major }}
           GH_TOKEN: ${{ github.token }}
         run: bash release/ci/publish_badge.sh

@@ -22,8 +22,9 @@ system ``python3``).
 
 ``--json-out`` writes a machine-readable summary of the run (one ``results``
 entry per fixture/SCM/case) and ``--badge-out`` writes a shields.io endpoint
-badge document derived from it. Both are written even when the run fails or
-errors, so a CI job can publish the failing result as a badge.
+badge document derived from it. ``--badges-dir`` instead writes one badge
+for the whole run plus one for each SCM. All are written even when the run
+fails or errors, so a CI job can publish the failing result as a badge.
 """
 
 import argparse
@@ -84,14 +85,30 @@ def record_result(summary, fixture_id, scm, case, status, seconds=None, error=No
     })
 
 
-def badge_document(summary):
-    """Build the shields.io endpoint badge for a run summary."""
+def badge_document(summary, scm=None):
+    """Build the shields.io endpoint badge for a run summary or one SCM."""
 
     major = summary.get("kicad_major")
-    totals = summary.get("totals") or {}
-    status = summary.get("status")
-    passed = totals.get("passed", 0)
-    failed = totals.get("failed", 0)
+    if scm is None:
+        totals = summary.get("totals") or {}
+        passed = totals.get("passed", 0)
+        failed = totals.get("failed", 0)
+        status = summary.get("status")
+        label = "KiCad {}".format(major) if major else "release check"
+    else:
+        results = [
+            item for item in summary.get("results") or []
+            if item.get("scm") == scm
+        ]
+        passed = sum(1 for item in results if item.get("status") == "passed")
+        failed = len(results) - passed
+        if summary.get("status") == "error":
+            status = "error"
+        elif failed:
+            status = "failed"
+        else:
+            status = "passed"
+        label = "KiCad {} {}".format(major, scm) if major else scm
     total = passed + failed
     message = "{}/{} passed".format(passed, total)
     if status == "passed":
@@ -103,10 +120,23 @@ def badge_document(summary):
         color = "lightgrey"
     return {
         "schemaVersion": 1,
-        "label": "KiCad {}".format(major) if major else "release check",
+        "label": label,
         "message": message,
         "color": color,
     }
+
+
+def write_badges_dir(path, summary):
+    """Write the overall and per-SCM shields.io endpoint badges to a directory."""
+
+    major = summary.get("kicad_major")
+    stem = "kicad-{}".format(major) if major else "release-check"
+    write_json(os.path.join(path, stem + ".json"), badge_document(summary))
+    for scm in summary.get("scms") or []:
+        write_json(
+            os.path.join(path, "{}-{}.json".format(stem, scm)),
+            badge_document(summary, scm),
+        )
 
 
 def run_cmd(cmd, cwd=None, env=None, stdin=None, timeout=600):
@@ -539,6 +569,12 @@ def parse_args(argv=None):
         "--badge-out",
         help="Write a shields.io endpoint badge JSON to this path (also on failure/error)",
     )
+    parser.add_argument(
+        "--badges-dir",
+        help="Write shields.io endpoint badge JSON files to this directory: "
+             "kicad-<major>.json and kicad-<major>-<scm>.json per SCM "
+             "(also on failure/error)",
+    )
     return parser.parse_args(argv), repo_root
 
 
@@ -699,7 +735,7 @@ def main(argv=None):
         "finished_at": None,
         "status": "error",
         "fixtures": [],
-        "scms": [],
+        "scms": list(args.scm) if args.scm else list(SCM_TOOLS),
         "totals": {"passed": 0, "failed": 0},
         "results": [],
         "error": None,
@@ -727,6 +763,8 @@ def main(argv=None):
                 write_json(args.json_out, summary)
             if args.badge_out:
                 write_json(args.badge_out, badge_document(summary))
+            if args.badges_dir:
+                write_badges_dir(args.badges_dir, summary)
         except OSError as error:
             print(
                 "ERROR: could not write JSON report: {}".format(error),

@@ -157,7 +157,7 @@ trap 'rm -rf "$badges_tmp"' EXIT
 
 if ! git fetch origin "$badge_branch" --quiet 2>/dev/null; then
   echo "Warning: could not fetch '$badge_branch'; docs/badges will not be updated." >&2
-elif ! badge_files=$(git ls-tree --name-only "origin/$badge_branch" | grep -E '^kicad-[0-9]+\.json$'); then
+elif ! badge_files=$(git ls-tree --name-only "origin/$badge_branch" | grep -E '^kicad-[0-9]+(-[a-z]+)?\.json$'); then
   echo "Warning: no badge JSON found on '$badge_branch'; docs/badges will not be updated." >&2
 else
   badges_ok=1

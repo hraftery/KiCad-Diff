@@ -55,10 +55,48 @@ def test_badge_document():
         "color": "lightgrey",
     }
 
+    scm_summary = {
+        "kicad_major": 9,
+        "status": "failed",
+        "totals": {"passed": 2, "failed": 1},
+        "results": [
+            {"scm": "git", "status": "passed"},
+            {"scm": "svn", "status": "failed"},
+            {"scm": "fossil", "status": "passed"},
+        ],
+    }
+    assert module.badge_document(scm_summary, "git") == {
+        "schemaVersion": 1,
+        "label": "KiCad 9 git",
+        "message": "1/1 passed",
+        "color": "brightgreen",
+    }
+    assert module.badge_document(scm_summary, "svn") == {
+        "schemaVersion": 1,
+        "label": "KiCad 9 svn",
+        "message": "0/1 passed",
+        "color": "red",
+    }
+    assert module.badge_document(scm_summary, "fossil") == {
+        "schemaVersion": 1,
+        "label": "KiCad 9 fossil",
+        "message": "1/1 passed",
+        "color": "brightgreen",
+    }
+    assert module.badge_document(
+        {"kicad_major": 9, "status": "error", "results": []}, "git"
+    ) == {
+        "schemaVersion": 1,
+        "label": "KiCad 9 git",
+        "message": "error",
+        "color": "lightgrey",
+    }
+
 
 def test_reports_written_when_run_errors(tmp_path):
     summary_path = tmp_path / "out" / "summary.json"
     badge_path = tmp_path / "out" / "badge.json"
+    badges_dir = tmp_path / "out" / "badges"
     result = subprocess.run(
         [
             sys.executable, SCRIPT,
@@ -66,6 +104,7 @@ def test_reports_written_when_run_errors(tmp_path):
             "--kicad-major", "9",
             "--json-out", str(summary_path),
             "--badge-out", str(badge_path),
+            "--badges-dir", str(badges_dir),
         ],
         env=dict(os.environ, PATH="/nonexistent"),
         stdout=subprocess.PIPE,
@@ -79,6 +118,7 @@ def test_reports_written_when_run_errors(tmp_path):
     assert summary["schema"] == "kidiff-release-summary/1"
     assert summary["status"] == "error"
     assert summary["kicad_major"] == 9
+    assert summary["scms"] == ["git", "svn", "fossil"]
     assert summary["results"] == []
     assert summary["totals"] == {"passed": 0, "failed": 0}
     assert "kicad-cli" in summary["error"]
@@ -89,14 +129,29 @@ def test_reports_written_when_run_errors(tmp_path):
     assert badge["message"] == "error"
     assert badge["color"] == "lightgrey"
 
+    assert json.loads((badges_dir / "kicad-9.json").read_text()) == badge
+    for scm in ("git", "svn", "fossil"):
+        scm_badge = json.loads(
+            (badges_dir / "kicad-9-{}.json".format(scm)).read_text()
+        )
+        assert scm_badge == {
+            "schemaVersion": 1,
+            "label": "KiCad 9 {}".format(scm),
+            "message": "error",
+            "color": "lightgrey",
+        }
 
-def run_publish(badge_path, bare, major="9"):
+
+def run_publish(badge_path, bare, major="9", badge_dir=None):
     env = dict(
         os.environ,
-        BADGE_FILE=str(badge_path),
         KICAD_MAJOR=major,
         BADGE_REMOTE=str(bare),
     )
+    if badge_dir is None:
+        env["BADGE_FILE"] = str(badge_path)
+    else:
+        env["BADGE_DIR"] = str(badge_dir)
     env.pop("GITHUB_REPOSITORY", None)
     return subprocess.run(
         ["bash", PUBLISH], env=env,
@@ -151,6 +206,40 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
     assert sorted(
         git_bare(bare, "ls-tree", "-r", "--name-only", "badges").split()
     ) == ["kicad-7.json", "kicad-9.json"]
+
+
+def test_publish_badge_dir_publishes_all_badges(tmp_path):
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    badges_dir = tmp_path / "badges"
+    badges_dir.mkdir()
+    overall = {
+        "schemaVersion": 1,
+        "label": "KiCad 9",
+        "message": "12/12 passed",
+        "color": "brightgreen",
+    }
+    git_badge = {
+        "schemaVersion": 1,
+        "label": "KiCad 9 git",
+        "message": "4/4 passed",
+        "color": "brightgreen",
+    }
+    (badges_dir / "kicad-9.json").write_text(json.dumps(overall) + "\n")
+    (badges_dir / "kicad-9-git.json").write_text(json.dumps(git_badge) + "\n")
+
+    result = run_publish(None, bare, badge_dir=badges_dir)
+    assert result.returncode == 0, result.stderr
+    assert sorted(
+        git_bare(bare, "ls-tree", "-r", "--name-only", "badges").split()
+    ) == ["kicad-9-git.json", "kicad-9.json"]
+    stored = json.loads(git_bare(bare, "show", "badges:kicad-9-git.json"))
+    assert stored == git_badge
+
+    rerun = run_publish(None, bare, badge_dir=badges_dir)
+    assert rerun.returncode == 0, rerun.stderr
+    assert "unchanged" in rerun.stdout
+    assert git_bare(bare, "rev-list", "--count", "badges").strip() == "1"
 
 
 def test_stamp_badge_writes_release_badge(tmp_path):
@@ -255,6 +344,10 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
             "schemaVersion": 1, "label": "KiCad 9",
             "message": "2/3 passed", "color": "red",
         },
+        "kicad-9-git.json": {
+            "schemaVersion": 1, "label": "KiCad 9 git",
+            "message": "1/1 passed", "color": "brightgreen",
+        },
     })
     result = run_release(repo)
     assert result.returncode == 0, result.stderr
@@ -262,6 +355,7 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     assert sorted(changed) == [
         "RELEASE_NOTES.md",
         "docs/badges/kicad-7.json",
+        "docs/badges/kicad-9-git.json",
         "docs/badges/kicad-9.json",
         "docs/badges/release.json",
         "kidiff/__init__.py",
@@ -278,6 +372,15 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     }
     older = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-7.json"))
     assert older["message"] == "5/5 passed"
+    scm_badge = json.loads(
+        git_bare(bare, "show", "v0.0.1:docs/badges/kicad-9-git.json")
+    )
+    assert scm_badge == {
+        "schemaVersion": 1,
+        "label": "KiCad 9 git",
+        "message": "1/1 passed",
+        "color": "brightgreen",
+    }
     release_badge = json.loads(
         git_bare(bare, "show", "v0.0.1:docs/badges/release.json")
     )

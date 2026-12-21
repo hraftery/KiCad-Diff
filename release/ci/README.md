@@ -84,6 +84,11 @@ tests fail or the run errors out, so CI can publish the failure as a badge.
   Runs show `<passed>/<total> passed` in `brightgreen` when they succeed and in
   `red` when any case fails; runs that never started show `error` in `lightgrey`.
 
+- `--badges-dir DIR` writes the same overall badge to `kicad-<major>.json` and
+  one badge per selected SCM to `kicad-<major>-<scm>.json`, with labels such as
+  `KiCad 9 git` and totals counted from that SCM's results. All files are written
+  even when the run fails or errors.
+
 ## Badges
 
 To use the `--badge-out` document described above in the README, it must be
@@ -92,10 +97,11 @@ stable, unauthenticated URL serving raw JSON. A run artifact cannot serve as
 the source because: downloads require authentication; they come as a zip
 rather than a JSON document; and they expire.
 
-So each matrix job runs `publish_badge.sh` to stage its check-result badge on
-the `badges` branch as `kicad-<major>.json`. This only happens on push-triggered
-runs, so a manual dispatch with a different `fixtures_ref` cannot repaint the
-badge. The script runs after the tests, even when they failed.
+So each matrix job runs `publish_badge.sh` to stage its check-result badges on
+the `badges` branch as `kicad-<major>.json` and `kicad-<major>-<scm>.json`. This
+only happens on push-triggered runs, so a manual dispatch with a different
+`fixtures_ref` cannot repaint the badges. The script runs after the tests, even
+when they failed.
 
 When a release is made, the latest badges in the `badges` branch are fetched
 by `release/release.sh` and copied into `docs/badges/` in the release commit,
@@ -108,6 +114,7 @@ The README then uses shields.io endpoint badges reading those files:
 ```
 https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json
 https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9.json
+https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-git.json
 ```
 
 GitHub's native workflow status badge works without the publish step, but it
@@ -148,7 +155,8 @@ Useful options:
 - `--keep-work` keeps successful outputs too.
 - `--skip-working-copy` skips the `rev1`-vs-working-copy case.
 - `--kidiff-python PATH` selects the Python interpreter that runs `kidiff`.
-- `--json-out PATH` / `--badge-out PATH` write the JSON files described above.
+- `--json-out PATH` / `--badge-out PATH` / `--badges-dir DIR` write the JSON
+  files described above.
 
 `publish_badge.sh` can be exercised against any git remote by setting
 `BADGE_REMOTE`:
