@@ -55,6 +55,7 @@ publish() {
   result="published"
 }
 
+# Retry a rejected push because the matrix jobs push to the same branch concurrently.
 for attempt in 1 2 3 4 5; do
   if publish; then
     echo "Badge ${dest} ${result} on ${BADGE_BRANCH}"

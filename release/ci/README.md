@@ -86,22 +86,26 @@ tests fail or the run errors out, so CI can publish the failure as a badge.
 
 ## Badges
 
-Each matrix job publishes its `--badge-out` document to the `badges` branch as
-`kicad-<major>.json` with `release/ci/publish_badge.sh` (only on push-triggered
-runs, so a manual dispatch with a different `fixtures_ref` cannot repaint the
-badge). The script runs after the tests, even when they failed, and retries a
-rejected push by refetching the branch; `fail-fast: false` keeps the other KiCad
-versions updating when one fails.
+To use the `--badge-out` document described above in the README, it must be
+persisted somewhere shields.io can access it. shields.io needs a public,
+stable, unauthenticated URL serving raw JSON. A run artifact cannot serve as
+the source because: downloads require authentication; they come as a zip
+rather than a JSON document; and they expire.
 
-The README badges are shields.io endpoint badges reading those files:
+So each matrix job runs `publish_badge.sh` to publish its badge document to
+the `badges` branch as `kicad-<major>.json`. This only happens on
+push-triggered runs, so a manual dispatch with a different `fixtures_ref`
+cannot repaint the badge. The script runs after the tests, even when they
+failed.
+
+The README then uses shields.io endpoint badges reading those files:
 
 ```
 https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/badges/kicad-9.json
 ```
 
-Until the first push-triggered run creates the `badges` branch, shields.io
-reports the badge as invalid. The workflow's native status badge works without
-the branch, but is aggregate — it is red if any KiCad version fails — and shows
+GitHub's native workflow status badge works without the publish step, but
+it is aggregate (it is red if any KiCad version fails) and shows
 passing/failing only:
 
 ```

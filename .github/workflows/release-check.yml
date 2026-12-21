@@ -100,6 +100,7 @@ jobs:
             --json-out "$RUNNER_TEMP/kidiff-release/summary.json" \
             --badge-out "$RUNNER_TEMP/kidiff-release/badge.json"
 
+      # On failure, make a debug copy of the run directory for humans.
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -109,9 +110,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # Runs even when the tests failed so the badge shows the failure.
-      # Only push-triggered runs publish; a manual dispatch with a different
-      # fixtures_ref must not repaint the badge.
+      # Regardless of outcome, process the badge output so badges can be
+      # re-published. Only push-triggered runs publish - a manual dispatch,
+      # possibly with a different fixtures_ref, must not repaint the badge.
       - name: Publish badge JSON
         if: always() && github.event_name == 'push'
         env:
