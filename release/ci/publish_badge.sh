@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Publish one KiCad release-test badge JSON to the badges branch.
+# Stage one KiCad release-check result badge on the badges branch.
 #
-# Reads BADGE_FILE (a shields.io endpoint document), KICAD_MAJOR, GH_TOKEN and
-# GITHUB_REPOSITORY from the environment and writes kicad-<major>.json to the
-# BADGE_BRANCH branch (default "badges") of GITHUB_REPOSITORY. BADGE_REMOTE
-# overrides the remote URL (for local testing).
+# Reads BADGE_FILE (a shields.io endpoint document), KICAD_MAJOR, and either
+# BADGE_REMOTE or GITHUB_REPOSITORY and GH_TOKEN from the environment, and
+# writes kicad-<major>.json to BADGE_BRANCH (default "badges") of the remote.
 #
-# The badges branch holds one small JSON file per KiCad version, so the four
-# matrix jobs write disjoint files, but concurrent pushes to the same branch
-# can still be rejected as non-fast-forward: a rejected push refetches the
-# branch and retries with the updated tip.
+# The badges branch holds only the latest check result per KiCad version; a
+# release copies these files unchanged into docs/badges/. The four matrix jobs
+# write disjoint files, but concurrent pushes to the same branch can still be
+# rejected as non-fast-forward, so retry from a fresh checkout of the branch.
 set -euo pipefail
 
 : "${BADGE_FILE:?BADGE_FILE is required}"
@@ -31,40 +30,36 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-git init -q "$tmp/repo"
-git -C "$tmp/repo" remote add origin "$BADGE_REMOTE"
-git -C "$tmp/repo" symbolic-ref HEAD "refs/heads/${BADGE_BRANCH}"
-git -C "$tmp/repo" config user.name "github-actions[bot]"
-git -C "$tmp/repo" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-# First run: the badges branch does not exist yet and the first push creates it.
-if git -C "$tmp/repo" fetch -q --depth 1 origin "$BADGE_BRANCH" 2>/dev/null; then
-  git -C "$tmp/repo" reset -q --hard FETCH_HEAD
-fi
-
-result=""
-publish() {
-  cp "$BADGE_FILE" "$tmp/repo/$dest"
-  git -C "$tmp/repo" add -- "$dest"
-  if git -C "$tmp/repo" diff --cached --quiet; then
-    result="unchanged"
-    return 0
+checkout_badge_branch() {
+  rm -rf "$tmp/repo"
+  git init -q "$tmp/repo"
+  git -C "$tmp/repo" remote add origin "$BADGE_REMOTE"
+  git -C "$tmp/repo" symbolic-ref HEAD "refs/heads/${BADGE_BRANCH}"
+  git -C "$tmp/repo" config user.name "github-actions[bot]"
+  git -C "$tmp/repo" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+  # First run: the badges branch does not exist yet and the first push creates it.
+  if git -C "$tmp/repo" fetch -q --depth 1 origin "$BADGE_BRANCH" 2>/dev/null; then
+    git -C "$tmp/repo" reset -q --hard FETCH_HEAD
   fi
-  git -C "$tmp/repo" commit -q -m "Update ${dest} release badge"
-  git -C "$tmp/repo" push -q origin "HEAD:refs/heads/${BADGE_BRANCH}"
-  result="published"
 }
 
 # Retry a rejected push because the matrix jobs push to the same branch concurrently.
 for attempt in 1 2 3 4 5; do
-  if publish; then
-    echo "Badge ${dest} ${result} on ${BADGE_BRANCH}"
+  checkout_badge_branch
+  cp "$BADGE_FILE" "$tmp/repo/$dest"
+  git -C "$tmp/repo" add -- "$dest"
+  if git -C "$tmp/repo" diff --cached --quiet; then
+    echo "Badge ${dest} unchanged on ${BADGE_BRANCH}"
     exit 0
   fi
-  echo "Publish attempt ${attempt} failed; refetching ${BADGE_BRANCH}" >&2
-  sleep $((attempt * 2))
-  if git -C "$tmp/repo" fetch -q --depth 1 origin "$BADGE_BRANCH" 2>/dev/null; then
-    git -C "$tmp/repo" reset -q --hard FETCH_HEAD
+  git -C "$tmp/repo" commit -q -m "Update ${dest} check result"
+  if git -C "$tmp/repo" push -q origin "HEAD:refs/heads/${BADGE_BRANCH}"; then
+    echo "Badge ${dest} published on ${BADGE_BRANCH}"
+    exit 0
+  fi
+  if [[ "$attempt" -lt 5 ]]; then
+    echo "Publish attempt ${attempt} failed; refetching ${BADGE_BRANCH}" >&2
+    sleep $((attempt * 2))
   fi
 done
 

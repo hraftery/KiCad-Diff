@@ -92,11 +92,10 @@ stable, unauthenticated URL serving raw JSON. A run artifact cannot serve as
 the source because: downloads require authentication; they come as a zip
 rather than a JSON document; and they expire.
 
-So each matrix job runs `publish_badge.sh` to publish its badge document to
-the `badges` branch as `kicad-<major>.json`. This only happens on
-push-triggered runs, so a manual dispatch with a different `fixtures_ref`
-cannot repaint the badge. The script runs after the tests, even when they
-failed.
+So each matrix job runs `publish_badge.sh` to stage its check-result badge on
+the `badges` branch as `kicad-<major>.json`. This only happens on push-triggered
+runs, so a manual dispatch with a different `fixtures_ref` cannot repaint the
+badge. The script runs after the tests, even when they failed.
 
 When a release is made, the latest badges in the `badges` branch are fetched
 by `release/release.sh` and copied into `docs/badges/` in the release commit,
