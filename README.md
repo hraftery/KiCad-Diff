@@ -13,7 +13,7 @@ Files and characteristics that are the same are clearly indicated, and the visua
 
 ### Dependencies
 
-- KiCad 5 or later
+- KiCad 7 or later
 - Python 3
   - `wxPython` (for the revision picker ui)
 - A version control tool like Git, Fossil or Subversion.
@@ -107,7 +107,7 @@ kidiff led_test.kicad_pcb --scm fossil
 kidiff led_test.kicad_pcb -a 1 -b 3 -s svn
 ```
 
-## Debugging
+## Troubleshooting
 
 There should be some output in the launch terminal. Please copy this and include it in any issues posted. If the program is not working, please check that you can run the `plot_kicad_pcb` routine directly by invoking it from the command line and passing the name of the `*.kicad_pcb` file.
 
@@ -176,9 +176,8 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 ### Release Checks
 
 A GitHub Actions workflow runs on every push to `master`, except docs/tests only pushes.
-The workflow runs tests for every supported KiCad version and SCM tool. It uses the
-private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
-to run against. See [release/ci/README.md](release/ci/README.md) for details.
+The workflow runs a set of project test fixtures for every supported KiCad version and
+SCM tool. See [release/ci/README.md](release/ci/README.md) for details.
 
 The workflow can also be run manually from the GitHub interface, or with `gh` like so:
 
@@ -196,6 +195,6 @@ release/release.sh
 ```
 
 The script prompts for the version bump and release notes, then checks whether the last
-`release.yml` run on `master` succeeded. It then prepends the release notes to
+release check workflow run succeeded. It then prepends the release notes to
 `RELEASE_NOTES.md`, commits the change, creates an annotated `vX.Y.Z` tag and pushes
 the tagged commit.
