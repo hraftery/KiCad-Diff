@@ -130,7 +130,7 @@ else
       echo "Last release workflow run succeeded."
     fi
   else
-    echo "Warning: last release workflow run was not successful (status: $run_status, conclusion: ${run_conclusion:-none})." >&2
+    echo "Warning: last release workflow run result is not success (status: $run_status, conclusion: ${run_conclusion:-none})." >&2
     if [[ -n "$run_url" ]]; then
       echo "See $run_url" >&2
     fi
