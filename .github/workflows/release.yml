@@ -92,7 +92,7 @@ jobs:
       - name: Run release fixture matrix
         run: |
           export PATH="/usr/bin:/bin:${PATH}"
-          /usr/bin/python3 ci/release/run_release_tests.py \
+          /usr/bin/python3 release/ci/run_release_tests.py \
             --fixtures "$GITHUB_WORKSPACE/fixtures" \
             --kicad-major "${{ matrix.kicad_major }}" \
             --kidiff-python /usr/bin/python3 \

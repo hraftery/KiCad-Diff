@@ -1,8 +1,8 @@
-# Release fixture tests
+# Release tests
 
-`.github/workflows/release.yml` runs `ci/release/run_release_tests.py` against
-the private `KiCad-Diff_Fixtures` corpus for each
-supported KiCad major version (7, 8, 9 and 10).
+`.github/workflows/release.yml` runs `release/ci/run_release_tests.py` against
+the private `KiCad-Diff_Fixtures` corpus for each supported KiCad major
+version (7, 8, 9 and 10).
 
 The workflow runs on GitHub-hosted `ubuntu-24.04` runners. Ubuntu 24.04 is
 pinned rather than using `ubuntu-latest` because the KiCad 7/8 PPAs do not
@@ -42,7 +42,7 @@ The runner defaults to the sibling `KiCad-Diff_Fixtures` checkout.
 ```bash
 # Replace with your path to kicad-cli.
 export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS/":"${PATH}"
-python3 ci/release/run_release_tests.py \
+python3 release/ci/run_release_tests.py \
   --fixtures ../KiCad-Diff_Fixtures \
   --kicad-major 9 \
   --scm git

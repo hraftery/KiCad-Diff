@@ -178,7 +178,7 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 A GitHub Actions workflow runs on every push to `master`, except docs/tests only pushes.
 The workflow runs tests for every supported KiCad version and SCM tool. It uses the
 private `KiCad-Diff_Fixtures` corpus, which contains KiCad projects for each version
-to run against. See [docs/release-fixtures.md](docs/release-fixtures.md) for details.
+to run against. See [release/ci/README.md](release/ci/README.md) for details.
 
 The workflow can also be run manually from the GitHub interface, or with `gh` like so:
 
@@ -192,7 +192,7 @@ gh run watch
 To create a new release, run the release script from a clean, pushed `master` branch:
 
 ```bash
-scripts/release.sh
+release/release.sh
 ```
 
 The script prompts for the version bump and release notes, then checks whether the last
