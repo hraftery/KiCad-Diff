@@ -78,11 +78,11 @@ tests fail or the run errors out, so CI can publish the failure as a badge.
   summary:
 
   ```json
-  {"schemaVersion": 1, "label": "KiCad 9", "message": "1 failed, 1 passed", "color": "red"}
+  {"schemaVersion": 1, "label": "KiCad 9", "message": "1/2 passed", "color": "red"}
   ```
 
-  Passing runs show `<passed> passed` in `brightgreen`; runs that never started
-  show `error` in `lightgrey`.
+  Runs show `<passed>/<total> passed` in `brightgreen` when they succeed and in
+  `red` when any case fails; runs that never started show `error` in `lightgrey`.
 
 ## Badges
 
@@ -99,7 +99,7 @@ cannot repaint the badge. The script runs after the tests, even when they
 failed.
 
 When a release is made, the latest badges in the `badges` branch are fetched
-by `release/release.sh` and commited to `docs/badges/` in the release commit,
+by `release/release.sh` and copied into `docs/badges/` in the release commit,
 along with a `release.json` carrying the version string. So badges will show
 the last release result and version, even when a later push to `master` has
 a different result.

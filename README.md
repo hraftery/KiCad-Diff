@@ -194,9 +194,9 @@ gh run watch
 ```
 
 Each check publishes its result as a shields.io endpoint JSON file on the `badges`
-branch (`kicad-7.json` to `kicad-10.json`). A release stamps those results with the
-version tag into `docs/badges/` in the release commit, and the badges at the top of
-this README read the released copies from `master`.
+branch (`kicad-7.json` to `kicad-10.json`). A release copies those results into
+`docs/badges/` and writes the release version badge into `docs/badges/release.json`;
+the badges at the top of this README read the released copies from `master`.
 
 ### Create Release
 
@@ -206,9 +206,8 @@ To create a new release, run the release script from a clean, pushed `master` br
 release/release.sh
 ```
 
-The script prompts for the version bump and release notes, then checks whether the last
-release check workflow run succeeded (asking before continuing if not). It stamps the
-badge JSON from the `badges` branch with the new version and writes the release version
-badge into `docs/badges/`, updates `__version__` in `kidiff/__init__.py`, prepends the
-release notes to `RELEASE_NOTES.md`, commits, creates an annotated `vX.Y.Z` tag and
-pushes the tagged commit.
+The script prompts for the version bump and release notes, then checks whether the last release
+check workflow run succeeded (asking before continuing if not).
+It copies the badges from the `badges` branch into `docs/badges/`, updates `__version__` in
+`kidiff/__init__.py`, prepends the release notes to `RELEASE_NOTES.md`, commits, creates an
+annotated `vX.Y.Z` tag and pushes the tagged commit.

@@ -90,13 +90,13 @@ def badge_document(summary):
     major = summary.get("kicad_major")
     totals = summary.get("totals") or {}
     status = summary.get("status")
+    passed = totals.get("passed", 0)
+    failed = totals.get("failed", 0)
+    total = passed + failed
+    message = "{}/{} passed".format(passed, total)
     if status == "passed":
-        message = "{} passed".format(totals.get("passed", 0))
         color = "brightgreen"
     elif status == "failed":
-        message = "{} failed".format(totals.get("failed", 0))
-        if totals.get("passed"):
-            message += ", {} passed".format(totals["passed"])
         color = "red"
     else:
         message = "error"

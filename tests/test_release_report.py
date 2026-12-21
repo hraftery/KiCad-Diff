@@ -29,7 +29,7 @@ def test_badge_document():
     assert passed == {
         "schemaVersion": 1,
         "label": "KiCad 9",
-        "message": "12 passed",
+        "message": "12/12 passed",
         "color": "brightgreen",
     }
     failed = module.badge_document({
@@ -37,8 +37,14 @@ def test_badge_document():
         "status": "failed",
         "totals": {"passed": 10, "failed": 2},
     })
-    assert failed["message"] == "2 failed, 10 passed"
+    assert failed["message"] == "10/12 passed"
     assert failed["color"] == "red"
+    all_failed = module.badge_document({
+        "kicad_major": 9,
+        "status": "failed",
+        "totals": {"passed": 0, "failed": 2},
+    })
+    assert all_failed["message"] == "0/2 passed"
     errored = module.badge_document(
         {"kicad_major": None, "status": "error", "totals": {}}
     )
@@ -110,7 +116,7 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     badge = tmp_path / "badge.json"
     badge.write_text(
-        '{"schemaVersion": 1, "label": "KiCad 9", "message": "2 passed", '
+        '{"schemaVersion": 1, "label": "KiCad 9", "message": "2/2 passed", '
         '"color": "brightgreen"}\n'
     )
     first = run_publish(badge, bare)
@@ -119,7 +125,7 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
         "kicad-9.json"
     ]
     stored = json.loads(git_bare(bare, "show", "badges:kicad-9.json"))
-    assert stored["message"] == "2 passed"
+    assert stored["message"] == "2/2 passed"
 
     rerun = run_publish(badge, bare)
     assert rerun.returncode == 0, rerun.stderr
@@ -137,7 +143,7 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
 
     other = tmp_path / "badge-7.json"
     other.write_text(
-        '{"schemaVersion": 1, "label": "KiCad 7", "message": "5 passed", '
+        '{"schemaVersion": 1, "label": "KiCad 7", "message": "5/5 passed", '
         '"color": "brightgreen"}\n'
     )
     added = run_publish(other, bare, major="7")
@@ -147,25 +153,7 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
     ) == ["kicad-7.json", "kicad-9.json"]
 
 
-def test_stamp_badge_prepends_version(tmp_path):
-    source = tmp_path / "badge.json"
-    dest = tmp_path / "stamped.json"
-    source.write_text(
-        '{"schemaVersion": 1, "label": "KiCad 9", "message": "12 passed", '
-        '"color": "brightgreen"}\n'
-    )
-    result = subprocess.run(
-        [sys.executable, STAMP, "v1.2.3", str(source), str(dest)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    )
-    assert result.returncode == 0, result.stderr
-    assert json.loads(dest.read_text()) == {
-        "schemaVersion": 1,
-        "label": "KiCad 9",
-        "message": "v1.2.3 \u00b7 12 passed",
-        "color": "brightgreen",
-    }
-
+def test_stamp_badge_writes_release_badge(tmp_path):
     release_dest = tmp_path / "release.json"
     release_result = subprocess.run(
         [sys.executable, STAMP, "--release", "v1.2.3", str(release_dest)],
@@ -178,6 +166,13 @@ def test_stamp_badge_prepends_version(tmp_path):
         "message": "v1.2.3",
         "color": "blue",
     }
+
+    bad_result = subprocess.run(
+        [sys.executable, STAMP, "v1.2.3", str(release_dest)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    assert bad_result.returncode == 2
+    assert "usage:" in bad_result.stderr
 
 
 def release_env():
@@ -217,6 +212,9 @@ def prepare_release_repo(tmp_path, badges):
     (repo / "kidiff").mkdir()
     version_file = os.path.join(REPO_ROOT, "kidiff", "__init__.py")
     shutil.copy2(version_file, repo / "kidiff" / "__init__.py")
+    # Start below the version release.sh computes for the first release so the
+    # test does not depend on the version currently checked out.
+    (repo / "kidiff" / "__init__.py").write_text('__version__ = "v0.0.0"\n')
     (repo / "README.md").write_text("title\n")
     git_repo(repo, "config", "user.name", "Test")
     git_repo(repo, "config", "user.email", "test@example.com")
@@ -247,15 +245,15 @@ def run_release(repo):
     )
 
 
-def test_release_commits_stamped_badges(tmp_path):
+def test_release_copies_badges_and_writes_version_badge(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {
         "kicad-7.json": {
             "schemaVersion": 1, "label": "KiCad 7",
-            "message": "5 passed", "color": "brightgreen",
+            "message": "5/5 passed", "color": "brightgreen",
         },
         "kicad-9.json": {
             "schemaVersion": 1, "label": "KiCad 9",
-            "message": "1 failed, 2 passed", "color": "red",
+            "message": "2/3 passed", "color": "red",
         },
     })
     result = run_release(repo)
@@ -275,11 +273,11 @@ def test_release_commits_stamped_badges(tmp_path):
     assert released == {
         "schemaVersion": 1,
         "label": "KiCad 9",
-        "message": "v0.0.1 \u00b7 1 failed, 2 passed",
+        "message": "2/3 passed",
         "color": "red",
     }
     older = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-7.json"))
-    assert older["message"] == "v0.0.1 \u00b7 5 passed"
+    assert older["message"] == "5/5 passed"
     release_badge = json.loads(
         git_bare(bare, "show", "v0.0.1:docs/badges/release.json")
     )
@@ -290,7 +288,7 @@ def test_release_commits_stamped_badges(tmp_path):
         "color": "blue",
     }
     raw = json.loads(git_bare(bare, "show", "badges:kicad-9.json"))
-    assert raw["message"] == "1 failed, 2 passed"
+    assert raw["message"] == "2/3 passed"
 
 
 def test_release_without_badges_branch_still_releases(tmp_path):

@@ -7,7 +7,8 @@ set -euo pipefail
 # First it checks that master is clean and pushed, and that the last release workflow #
 # run was successful. It then:                                                        #
 #  1. prompts for the release notes and version bump                                  #
-#  2. stamps the latest check badges into docs/badges/                                #
+#  2. copies the latest check badges into docs/badges/ and writes the version         #
+#     badge into docs/badges/release.json                                             #
 #  3. updates kidiff/__init__.py and RELEASE_NOTES.md                                 #
 #  4. commits, tags and pushes the release.                                           #
 # The result is a new commit with the version and badge changes, with the new tag.    #
@@ -145,8 +146,9 @@ if [[ "$workflow_ok" -ne 1 ]]; then
   fi
 fi
 
-###############################################
-# Stamp latest check badges into docs/badges/ #
+################################################
+# Copy latest check badges into docs/badges/  #
+################################################
 
 badge_branch="${BADGE_BRANCH:-badges}"
 badges_ok=0
@@ -160,9 +162,8 @@ elif ! badge_files=$(git ls-tree --name-only "origin/$badge_branch" | grep -E '^
 else
   badges_ok=1
   for badge_file in $badge_files; do
-    if ! git show "origin/$badge_branch:$badge_file" > "$badges_tmp/source.json" ||
-       ! python3 release/ci/stamp_badge.py "$version" "$badges_tmp/source.json" "$badges_tmp/$badge_file"; then
-      echo "Warning: could not stamp $badge_file; docs/badges will not be updated." >&2
+    if ! git show "origin/$badge_branch:$badge_file" > "$badges_tmp/$badge_file"; then
+      echo "Warning: could not read $badge_file; docs/badges will not be updated." >&2
       badges_ok=0
       break
     fi
@@ -179,7 +180,7 @@ if [[ "$badges_ok" -eq 1 ]]; then
   mkdir -p docs/badges
   rm -f docs/badges/kicad-[0-9]*.json docs/badges/release.json
   cp "$badges_tmp"/kicad-[0-9]*.json "$badges_tmp/release.json" docs/badges/
-  echo "Stamped check results into docs/badges for $version."
+  echo "Copied check results into docs/badges and wrote the release badge for $version."
 fi
 rm -rf "$badges_tmp"
 trap - EXIT
@@ -214,5 +215,4 @@ git push --atomic origin "$release_branch" "refs/tags/$version"
 # Finish #
 
 echo ""
-echo "Released $version and pushed $release_branch and tag to origin."
-echo "The release commit only touches files ignored by the release workflow, so it does not trigger a check run."
+echo "Updated working copy to $version, tagged and pushed to origin."
