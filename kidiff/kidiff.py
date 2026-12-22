@@ -1055,9 +1055,6 @@ def options_summary(args):
 
     options = []
 
-    if args.gui:
-        options.append("gui commit picker")
-
     if args.port != default_port:
         options.append("port {}".format(args.port))
 
@@ -1095,7 +1092,6 @@ def parse_cli_args():
     )
     parser.add_argument("-a", metavar="COMMIT_A", type=str, help="Commit A hash/revision, or 'wc' for the local working copy")
     parser.add_argument("-b", metavar="COMMIT_B", type=str, help="Commit B hash/revision, or 'wc' for the local working copy")
-    parser.add_argument("-g", "--gui", action="store_true", help="Use gui")
     parser.add_argument("-s", "--scm", type=str, help="Select SCM (git, svn, fossil)")
     parser.add_argument(
         "-p", "--port", type=int, help="Set webserver port", default=default_port
