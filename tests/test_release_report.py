@@ -8,7 +8,7 @@ import sys
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO_ROOT, "release", "ci", "run_release_tests.py")
 PUBLISH_BADGES = os.path.join(REPO_ROOT, "release", "ci", "publish_badges.sh")
-RELEASE_BADGE = os.path.join(REPO_ROOT, "release", "ci", "write_release_badge.py")
+RELEASE_BADGE = os.path.join(REPO_ROOT, "release", "helpers", "write_release_badge.py")
 RELEASE = os.path.join(REPO_ROOT, "release", "release.sh")
 
 
@@ -296,8 +296,9 @@ def prepare_release_repo(tmp_path, badges):
         check=True, env=release_env(),
     )
     (repo / "release" / "ci").mkdir(parents=True)
+    (repo / "release" / "helpers").mkdir(parents=True)
     shutil.copy2(RELEASE, repo / "release" / "release.sh")
-    shutil.copy2(RELEASE_BADGE, repo / "release" / "ci" / "write_release_badge.py")
+    shutil.copy2(RELEASE_BADGE, repo / "release" / "helpers" / "write_release_badge.py")
     (repo / "kidiff").mkdir()
     version_file = os.path.join(REPO_ROOT, "kidiff", "__init__.py")
     shutil.copy2(version_file, repo / "kidiff" / "__init__.py")
