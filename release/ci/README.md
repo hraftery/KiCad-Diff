@@ -97,7 +97,7 @@ stable, unauthenticated URL serving raw JSON. A run artifact cannot serve as
 the source because: downloads require authentication; they come as a zip
 rather than a JSON document; and they expire.
 
-So each matrix job runs `publish_badge.sh` to stage its check-result badges on
+So each matrix job runs `publish_badges.sh` to stage its check-result badges on
 the `badges` branch as `kicad-<major>.json` and `kicad-<major>-<scm>.json`. This
 only happens on push-triggered runs, so a manual dispatch with a different
 `fixtures_ref` cannot repaint the badges. The script runs after the tests, even
@@ -158,10 +158,10 @@ Useful options:
 - `--json-out PATH` / `--badge-out PATH` / `--badges-dir DIR` write the JSON
   files described above.
 
-`publish_badge.sh` can be exercised against any git remote by setting
+`publish_badges.sh` can be exercised against any git remote by setting
 `BADGE_REMOTE`:
 
 ```bash
 BADGE_FILE=/tmp/badge.json KICAD_MAJOR=9 BADGE_REMOTE=path/to/bare.git \
-  release/ci/publish_badge.sh
+  release/ci/publish_badges.sh
 ```

@@ -120,4 +120,4 @@ jobs:
           BADGE_DIR: ${{ runner.temp }}/kidiff-release/badges
           KICAD_MAJOR: ${{ inputs.kicad_major }}
           GH_TOKEN: ${{ github.token }}
-        run: bash release/ci/publish_badge.sh
+        run: bash release/ci/publish_badges.sh

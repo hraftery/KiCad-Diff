@@ -7,8 +7,8 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO_ROOT, "release", "ci", "run_release_tests.py")
-PUBLISH = os.path.join(REPO_ROOT, "release", "ci", "publish_badge.sh")
-RELEASE_BADGE = os.path.join(REPO_ROOT, "release", "ci", "release_badge.py")
+PUBLISH_BADGES = os.path.join(REPO_ROOT, "release", "ci", "publish_badges.sh")
+RELEASE_BADGE = os.path.join(REPO_ROOT, "release", "ci", "write_release_badge.py")
 RELEASE = os.path.join(REPO_ROOT, "release", "release.sh")
 
 
@@ -154,7 +154,7 @@ def run_publish(badge_path, bare, major="9", badge_dir=None):
         env["BADGE_DIR"] = str(badge_dir)
     env.pop("GITHUB_REPOSITORY", None)
     return subprocess.run(
-        ["bash", PUBLISH], env=env,
+        ["bash", PUBLISH_BADGES], env=env,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
 
@@ -166,7 +166,7 @@ def git_bare(bare, *args):
     ).stdout
 
 
-def test_publish_badge_creates_and_updates_branch(tmp_path):
+def test_publish_badges_creates_and_updates_branch(tmp_path):
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     badge = tmp_path / "badge.json"
@@ -208,7 +208,7 @@ def test_publish_badge_creates_and_updates_branch(tmp_path):
     ) == ["kicad-7.json", "kicad-9.json"]
 
 
-def test_publish_badge_dir_publishes_all_badges(tmp_path):
+def test_publish_badges_dir_publishes_all_badges(tmp_path):
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     badges_dir = tmp_path / "badges"
@@ -297,7 +297,7 @@ def prepare_release_repo(tmp_path, badges):
     )
     (repo / "release" / "ci").mkdir(parents=True)
     shutil.copy2(RELEASE, repo / "release" / "release.sh")
-    shutil.copy2(RELEASE_BADGE, repo / "release" / "ci" / "release_badge.py")
+    shutil.copy2(RELEASE_BADGE, repo / "release" / "ci" / "write_release_badge.py")
     (repo / "kidiff").mkdir()
     version_file = os.path.join(REPO_ROOT, "kidiff", "__init__.py")
     shutil.copy2(version_file, repo / "kidiff" / "__init__.py")
