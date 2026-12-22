@@ -8,7 +8,7 @@ import sys
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO_ROOT, "release", "ci", "run_release_tests.py")
 PUBLISH = os.path.join(REPO_ROOT, "release", "ci", "publish_badge.sh")
-STAMP = os.path.join(REPO_ROOT, "release", "ci", "stamp_badge.py")
+RELEASE_BADGE = os.path.join(REPO_ROOT, "release", "ci", "release_badge.py")
 RELEASE = os.path.join(REPO_ROOT, "release", "release.sh")
 
 
@@ -242,10 +242,10 @@ def test_publish_badge_dir_publishes_all_badges(tmp_path):
     assert git_bare(bare, "rev-list", "--count", "badges").strip() == "1"
 
 
-def test_stamp_badge_writes_release_badge(tmp_path):
+def test_release_badge_script_writes_release_badge(tmp_path):
     release_dest = tmp_path / "release.json"
     release_result = subprocess.run(
-        [sys.executable, STAMP, "--release", "v1.2.3", str(release_dest)],
+        [sys.executable, RELEASE_BADGE, "v1.2.3", str(release_dest)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     assert release_result.returncode == 0, release_result.stderr
@@ -257,7 +257,7 @@ def test_stamp_badge_writes_release_badge(tmp_path):
     }
 
     bad_result = subprocess.run(
-        [sys.executable, STAMP, "v1.2.3", str(release_dest)],
+        [sys.executable, RELEASE_BADGE, "--release", "v1.2.3", str(release_dest)],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     assert bad_result.returncode == 2
@@ -297,7 +297,7 @@ def prepare_release_repo(tmp_path, badges):
     )
     (repo / "release" / "ci").mkdir(parents=True)
     shutil.copy2(RELEASE, repo / "release" / "release.sh")
-    shutil.copy2(STAMP, repo / "release" / "ci" / "stamp_badge.py")
+    shutil.copy2(RELEASE_BADGE, repo / "release" / "ci" / "release_badge.py")
     (repo / "kidiff").mkdir()
     version_file = os.path.join(REPO_ROOT, "kidiff", "__init__.py")
     shutil.copy2(version_file, repo / "kidiff" / "__init__.py")

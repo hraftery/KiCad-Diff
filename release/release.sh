@@ -170,7 +170,7 @@ else
 fi
 
 if [[ "$badges_ok" -eq 1 ]] &&
-   ! python3 release/ci/stamp_badge.py --release "$version" "$badges_tmp/release.json"; then
+   ! python3 release/ci/release_badge.py "$version" "$badges_tmp/release.json"; then
   echo "Warning: could not write release badge; docs/badges will not be updated." >&2
   badges_ok=0
 fi

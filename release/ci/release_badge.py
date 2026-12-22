@@ -2,7 +2,7 @@
 """Write the shields.io endpoint badge for a released version.
 
 Usage:
-  stamp_badge.py --release VERSION DEST
+  release_badge.py VERSION DEST
 """
 
 import json
@@ -27,10 +27,10 @@ def write_badge(badge, dest):
 
 
 def main(argv):
-    if len(argv) != 4 or argv[1] != "--release":
-        print("usage: stamp_badge.py --release VERSION DEST", file=sys.stderr)
+    if len(argv) != 3:
+        print("usage: release_badge.py VERSION DEST", file=sys.stderr)
         return 2
-    write_badge(release_badge(argv[2]), argv[3])
+    write_badge(release_badge(argv[1]), argv[2])
     return 0
 
 
