@@ -5,6 +5,7 @@ These run without wxPython or pcbnew so they stay in the fast suite.
 
 import os
 import stat
+import subprocess
 import sys
 
 import settings
@@ -81,6 +82,55 @@ def test_build_kidiff_env_sets_path_when_missing():
     )
 
     assert child["PATH"] == "/opt/kicad/bin"
+
+
+def test_bin_wrapper_finds_windows_kicad_python(tmp_path):
+    fake_bin = tmp_path / "fakebin"
+    fake_bin.mkdir()
+    fake_uname = fake_bin / "uname"
+    fake_uname.write_text("#!/bin/sh\necho MINGW64_NT-10.0\n", encoding="utf-8")
+    fake_uname.chmod(0o755)
+
+    def make_python(install_root, version):
+        python_exe = install_root / version / "bin" / "python.exe"
+        python_exe.parent.mkdir(parents=True)
+        python_exe.write_text('#!/bin/sh\necho "$0"\n', encoding="utf-8")
+        python_exe.chmod(0o755)
+        return python_exe
+
+    program_files = tmp_path / "Program Files"
+    program_files_x86 = tmp_path / "Program Files (x86)"
+    make_python(program_files / "KiCad", "9.0")
+    expected = make_python(program_files / "KiCad", "10.0")
+
+    env = {
+        "PATH": os.pathsep.join([str(fake_bin), "/usr/bin", "/bin"]),
+        "HOME": str(tmp_path),
+        "ProgramFiles": str(program_files),
+        "ProgramFiles(x86)": str(program_files_x86),
+        "LOCALAPPDATA": str(tmp_path / "LocalAppData"),
+    }
+    wrapper = os.path.join(helpers.REPO_ROOT, "bin", "kidiff")
+
+    result = subprocess.run(
+        [wrapper, "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == str(expected)
+
+    expected_x86 = make_python(program_files_x86 / "KiCad", "8.0")
+    env["ProgramFiles"] = str(tmp_path / "Missing Program Files")
+    result = subprocess.run(
+        [wrapper, "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == str(expected_x86)
 
 
 def test_custom_kicad_path_selects_bundled_python_on_macos(tmp_path, monkeypatch):

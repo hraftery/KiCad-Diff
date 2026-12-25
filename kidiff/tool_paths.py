@@ -5,8 +5,8 @@ macOS app bundle, system-wide on Linux, and per version under Program Files on
 Windows), and GUI-launched processes do not necessarily inherit a login-shell
 PATH. This module centralizes those lookups for settings, the system tests and
 launchers, and provides build_kidiff_env() to put KiCad's tool directory on
-the PATH of child processes. The bash wrappers in bin/ mirror the macOS bundle
-lookup because they run before Python is selected.
+the PATH of child processes. The bash wrappers in bin/ mirror the Python
+lookups because they run before Python is selected.
 """
 
 import glob
@@ -33,7 +33,8 @@ LINUX_KICAD_CLI_PATHS = (
 )
 
 # KiCad 7-10 Windows installs keep the CLI under bin/ at the root of each
-# versioned install directory.
+# versioned install directory. Mirror any version-list changes in
+# bin/wrapper-common.sh.
 WINDOWS_KICAD_VERSIONS = ("10.0", "9.0", "8.0", "7.0")
 
 
