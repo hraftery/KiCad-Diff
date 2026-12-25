@@ -1,9 +1,12 @@
-"""Locate KiCad's command-line tools without relying on the caller's PATH.
+"""Locate KiCad's tools and prepare an environment for running kidiff.
 
-KiCad's plugin runtime is launched from the GUI, which on macOS does not
-inherit a login-shell PATH. This module is the discovery source for Python
-callers (settings and the test oracle); the bash wrappers in bin/ mirror the
-macOS app bundle lookup because they run before Python is selected.
+KiCad's CLI and Python are packaged differently on each platform (inside the
+macOS app bundle, system-wide on Linux, and per version under Program Files on
+Windows), and GUI-launched processes do not necessarily inherit a login-shell
+PATH. This module centralizes those lookups for settings, the system tests and
+launchers, and provides build_kidiff_env() to put KiCad's tool directory on
+the PATH of child processes. The bash wrappers in bin/ mirror the macOS bundle
+lookup because they run before Python is selected.
 """
 
 import glob
@@ -18,6 +21,7 @@ import sys
 MACOS_APP_BUNDLES = (
     "/Applications/KiCad/KiCad.app",
 )
+MACOS_BUNDLED_PYTHON = "Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
 
 # Linux install locations for packaged KiCad.
 LINUX_KICAD_CLI_PATHS = (
@@ -93,22 +97,13 @@ def find_kicad_cli():
 
 
 def _custom_kicad_python():
-    """Return KiCad's Python when the user pointed KICAD_CUSTOM_PATH at it."""
+    """Return KiCad's bundled Python when KICAD_CUSTOM_PATH points at a macOS app."""
 
     custom_path = os.environ.get("KICAD_CUSTOM_PATH")
     if not custom_path:
         return None
 
-    candidate = os.path.join(
-        custom_path,
-        "Contents",
-        "Frameworks",
-        "Python.framework",
-        "Versions",
-        "Current",
-        "bin",
-        "python3",
-    )
+    candidate = os.path.join(custom_path, MACOS_BUNDLED_PYTHON)
     if os.path.exists(candidate):
         return candidate
     return None
@@ -144,22 +139,12 @@ def find_kicad_python():
     packages install pcbnew for the system Python instead.
     """
 
-    custom_python = _custom_kicad_python()
-    if custom_python:
-        return custom_python
-
     if sys.platform == "darwin":
+        custom_python = _custom_kicad_python()
+        if custom_python:
+            return custom_python
         for app in _macos_app_bundles():
-            candidate = os.path.join(
-                app,
-                "Contents",
-                "Frameworks",
-                "Python.framework",
-                "Versions",
-                "Current",
-                "bin",
-                "python3",
-            )
+            candidate = os.path.join(app, MACOS_BUNDLED_PYTHON)
             if os.path.exists(candidate):
                 return candidate
         return None

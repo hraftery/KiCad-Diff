@@ -83,7 +83,7 @@ def test_build_kidiff_env_sets_path_when_missing():
     assert child["PATH"] == "/opt/kicad/bin"
 
 
-def test_custom_kicad_path_selects_bundled_python(tmp_path, monkeypatch):
+def test_custom_kicad_path_selects_bundled_python_on_macos(tmp_path, monkeypatch):
     app = tmp_path / "Custom.app"
     framework_python = (
         app
@@ -98,6 +98,30 @@ def test_custom_kicad_path_selects_bundled_python(tmp_path, monkeypatch):
     framework_python.parent.mkdir(parents=True)
     framework_python.write_text("#!/bin/sh\n", encoding="utf-8")
 
+    monkeypatch.setattr(tool_paths.sys, "platform", "darwin")
     monkeypatch.setenv("KICAD_CUSTOM_PATH", str(app))
 
     assert tool_paths.find_kicad_python() == str(framework_python)
+
+
+def test_custom_kicad_path_is_ignored_off_macos(tmp_path, monkeypatch):
+    app = tmp_path / "Custom.app"
+    framework_python = (
+        app
+        / "Contents"
+        / "Frameworks"
+        / "Python.framework"
+        / "Versions"
+        / "Current"
+        / "bin"
+        / "python3"
+    )
+    framework_python.parent.mkdir(parents=True)
+    framework_python.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(tool_paths.sys, "platform", "linux")
+    monkeypatch.setenv("KICAD_CUSTOM_PATH", str(app))
+    monkeypatch.setattr(tool_paths, "_system_python_has_pcbnew", lambda: False)
+    monkeypatch.setattr(tool_paths, "_windows_kicad_install_dirs", lambda: ())
+
+    assert tool_paths.find_kicad_python() is None

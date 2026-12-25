@@ -15,14 +15,14 @@ resolve_script_path()
 {
 	local script="$1"
 	local script_dir
-
+	
 	[[ "${script}" = */* ]] || script="$(command -v -- "${script}")"
 	while [[ -L "${script}" ]]; do
 		script_dir="$(cd "$(dirname "${script}")" && pwd)"
 		script="$(readlink "${script}")"
 		[[ "${script}" = /* ]] || script="${script_dir}/${script}"
 	done
-
+	
 	cd "$(dirname "${script}")" && pwd -P
 }
 
@@ -32,19 +32,19 @@ find_kicad_python_macos()
 {
 	local app
 	local python
-
+	
 	if [[ -n "${KICAD_CUSTOM_PATH:-}" ]]; then
 		app="${KICAD_CUSTOM_PATH%/}"
 	else
 		app="/Applications/KiCad/KiCad.app"
 	fi
-
+	
 	python="${app}/Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
 	if [[ -x "${python}" ]]; then
 		echo "${python}"
 		return 0
 	fi
-
+	
 	return 1
 }
 
@@ -58,7 +58,7 @@ find_kicad_python_linux()
 {
 	local modules="$1"
 	local env_python
-
+	
 	# Standard Linux distro packages of KiCad install the Python modules for
 	# the distro's system interpreter. Check the standard location first in
 	# case the user has a pyenv etc override.
@@ -66,14 +66,14 @@ find_kicad_python_linux()
 		echo /usr/bin/python3
 		return 0
 	fi
-
+	
 	# Fallback to trying the one found on PATH.
 	env_python=$(command -v python3 2>/dev/null || true)
 	if [[ "${env_python}" != "/usr/bin/python3" ]] && python_has_imports "${env_python}" "${modules}"; then
 		echo "${env_python}"
 		return 0
 	fi
-
+	
 	return 1
 }
 
@@ -85,7 +85,7 @@ select_kicad_python()
 {
 	local modules="$1"
 	local description="$2"
-
+	
 	case "$(uname -s)" in
 		Darwin)
 			KIDIFF_PYTHON=$(find_kicad_python_macos)
@@ -95,7 +95,7 @@ select_kicad_python()
 			KIDIFF_PYTHON=$(find_kicad_python_linux "${modules}")
 			;;
 	esac
-
+	
 	if [[ -z "${KIDIFF_PYTHON}" ]]; then
 		case "$(uname -s)" in
 			Darwin)
@@ -115,7 +115,7 @@ add_kicad_bin_to_path()
 {
 	local kicad_app="${1%%/Contents/Frameworks/*}"
 	local kicad_bin_dir="${kicad_app}/Contents/MacOS"
-
+	
 	if [[ -d "${kicad_bin_dir}" ]]; then
 		export PATH="${kicad_bin_dir}:${PATH}"
 	fi
