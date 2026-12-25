@@ -6,6 +6,7 @@ not import ``kidiff.py`` because it pulls in ``wx`` at import time.
 """
 
 import contextlib
+import importlib.util
 import os
 import shutil
 import socket
@@ -13,6 +14,13 @@ import subprocess
 import sys
 
 import pytest
+
+import tool_paths
+
+
+# The test oracle and production code share one KiCad tool discovery module.
+find_kicad_cli = tool_paths.find_kicad_cli
+find_kicad_python = tool_paths.find_kicad_python
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -63,65 +71,11 @@ def load_svg_pan_zoom():
     return source
 
 
-def find_kicad_cli():
-    """Return the path to kicad-cli from PATH or a common install location."""
-
-    candidates = [shutil.which("kicad-cli")]
-
-    if sys.platform == "darwin":
-        candidates.extend(
-            [
-                "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-                "/Applications/KiCad 10/KiCad 10.app/Contents/MacOS/kicad-cli",
-            ]
-        )
-    elif sys.platform.startswith("linux"):
-        candidates.extend(
-            [
-                "/usr/bin/kicad-cli",
-                "/usr/local/bin/kicad-cli",
-                "/snap/bin/kicad-cli",
-                "/opt/kicad/bin/kicad-cli",
-                "/var/lib/flatpak/app/org.kicad.KiCad/current/active/files/bin/kicad-cli",
-                os.path.expanduser(
-                    "~/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/bin/kicad-cli"
-                ),
-            ]
-        )
-    elif os.name == "nt":
-        install_roots = [
-            os.environ.get("ProgramFiles") or r"C:\Program Files",
-            os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
-        ]
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        if local_app_data:
-            install_roots.append(os.path.join(local_app_data, "Programs"))
-
-        for root in install_roots:
-            kicad_root = os.path.join(root, "KiCad")
-            candidates.append(os.path.join(kicad_root, "bin", "kicad-cli.exe"))
-            for version in ("10.0", "9.0", "8.0", "7.0"):
-                candidates.append(
-                    os.path.join(kicad_root, version, "bin", "kicad-cli.exe")
-                )
-
-    for candidate in candidates:
-        if candidate and os.path.exists(candidate):
-            return candidate
-    return None
-
-
-def find_kicad_python():
-    for app in ("/Applications/KiCad/KiCad.app", "/Applications/KiCad 10/KiCad 10.app"):
-        python = os.path.join(
-            app, "Contents", "Frameworks", "Python.framework", "Versions", "Current", "bin", "python3"
-        )
-        if os.path.exists(python):
-            return python
-    return None
-
-
-REQUIRES_PCB_PLOT = shutil.which("plot_kicad_pcb") is not None or find_kicad_python() is not None
+# kidiff plots PCBs with the interpreter it runs under, so system tests launch
+# it with KiCad's Python (which also has wx and pcbnew); plot_kicad_pcb no
+# longer has to be a command on PATH.
+KIDIFF_PYTHON = find_kicad_python() or sys.executable
+REQUIRES_PCB_PLOT = find_kicad_python() is not None or importlib.util.find_spec("pcbnew") is not None
 REQUIRES_SCH_PLOT = find_kicad_cli() is not None
 
 
@@ -141,16 +95,7 @@ def copy_assets(destination):
 def build_kidiff_env(kicad_cli=None):
     """Environment for launching kidiff with the KiCad plotting tools on PATH."""
 
-    env = os.environ.copy()
-    path_parts = []
-
-    if kicad_cli:
-        path_parts.append(os.path.dirname(kicad_cli))
-
-    path_parts.append(os.path.join(REPO_ROOT, "bin"))
-
-    env["PATH"] = os.pathsep.join(path_parts + [env.get("PATH", "")])
-    return env
+    return tool_paths.build_kidiff_env(kicad_cli)
 
 
 @contextlib.contextmanager
@@ -160,7 +105,7 @@ def run_kidiff(repo_dir, board_relpath, rev1, rev2, output_dir, port, kicad_cli=
     board_path = os.path.join(repo_dir, board_relpath)
 
     cmd = [
-        sys.executable,
+        KIDIFF_PYTHON,
         KIDIFF_SCRIPT,
         board_path,
         "-a", rev1,

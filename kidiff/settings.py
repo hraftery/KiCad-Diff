@@ -1,9 +1,13 @@
+import os
 import sys
 
 from subprocess import PIPE, Popen
 from typing import List, Tuple
 
-import shutil
+try:
+    from . import tool_paths
+except ImportError:
+    import tool_paths
 
 args = ""
 
@@ -16,7 +20,7 @@ global diffProg
 global grepProg
 
 global sch_plot_prog
-global pcb_plot_prog
+global pcb_plot_cmd
 
 global output_dir
 global web_dir
@@ -37,8 +41,15 @@ svnProg = "svn"
 diffProg = "diff"
 grepProg = "grep"
 
-sch_plot_prog = shutil.which('kicad-cli')
-pcb_plot_prog = "plot_kicad_pcb"
+sch_plot_prog = tool_paths.find_kicad_cli()
+
+# Plot PCB layers through the script bundled next to this module, using the
+# current interpreter (KiCad's Python when launched by the plugin) rather than
+# relying on a plot_kicad_pcb wrapper being installed on PATH.
+pcb_plot_cmd = [
+    sys.executable,
+    os.path.join(os.path.dirname(os.path.realpath(__file__)), "plot_kicad_pcb.py"),
+]
 
 web_dir = "web"
 

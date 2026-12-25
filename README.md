@@ -36,18 +36,25 @@ _On Ubuntu_, wxWidgets can be installed with:
 sudo apt install python3-wxgtk4.0
 ```
 
-### `kicad-cli` and PATH
+### KiCad tool discovery
 
 Diffs are created based on exports from the KiCad design files. Board exports are made
-with the Python library `pcbnew`. But schematic exports are generated using `kicad-cli`.
-`kidiff` locates `kicad-cli` as follows:
+with the Python library `pcbnew` (via the bundled `kidiff/plot_kicad_pcb.py`, run with
+the current Python interpreter). Schematic exports are generated using `kicad-cli`.
+`kidiff` finds KiCad's tools through `kidiff/tool_paths.py`:
 
-- **macOS:** `bin/kidiff` prepends `/Applications/KiCad/KiCad.app/Contents/MacOS/` to
-  `PATH`, so `kicad-cli` is assumed to be at that location (see `bin/kidiff`).
-  Installations in other locations must already be on `PATH`.
-- **Linux and Windows:** `bin/kidiff` does not add any KiCad directory; `kicad-cli` (or
-  `kicad-cli.exe` on Windows) must be on `PATH`. Common locations such as
-  `C:\Program Files\KiCad\<version>\bin` are not searched automatically.
+- first on `PATH`;
+- then in common install locations: the macOS app bundle
+  `/Applications/KiCad/KiCad.app`, Linux package locations (`/usr/bin`,
+  `/usr/local/bin`, Snap, Flatpak, `/opt/kicad`), and Windows installs under
+  `Program Files/KiCad/<version>/bin`.
+
+`bin/kidiff` and `bin/plot_kicad_pcb` select KiCad's bundled Python on macOS
+directly (without needing a system Python) and a `pcbnew`-capable Python on Linux.
+Set `KICAD_CUSTOM_PATH` to a KiCad `.app` bundle to override the macOS location.
+`plot_kicad_pcb.py` imports `pcbnew` directly, so run it through `bin/plot_kicad_pcb`
+or KiCad's Python; board plotting no longer requires a `plot_kicad_pcb` command on
+`PATH`.
 
 If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and
 continues with PCB-only output.

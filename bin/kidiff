@@ -1,19 +1,21 @@
 #!/bin/bash
 
-# Wrapper for the plot_kicad_pcb.py script
-# It should work on Linux, macOS and on Windows
+# Wrapper for kidiff/kidiff.py.
+#
+# On macOS this selects KiCad's bundled Python, so doesn't need a
+# seperate Python install.
+# 
+# On Linux it selects a Python on the PATH that can import KiCad's pcbnew
+# module.
 
-# macOS users: If Kicad is installed on a non default place,
-# then set the following variables with the path and the version
-# KICAD_CUSTOM_PATH, KICAD_CUSTOM_VERSION
 
 readlink_osx()
 {
 	TARGET_FILE=$1
-
+	
 	cd "$(dirname "${TARGET_FILE}")" || exit
 	TARGET_FILE=$(basename "${TARGET_FILE}")
-
+	
 	# Iterate down a (possible) chain of symlinks
 	while [ -L "${TARGET_FILE}" ]
 	do
@@ -21,62 +23,94 @@ readlink_osx()
 		cd "$(dirname "${TARGET_FILE}")" || exit
 		TARGET_FILE=$(basename "${TARGET_FILE}")
 	done
-
+	
 	# Compute the canonicalized name by finding the physical path
 	# for the directory we're in and appending the target file.
 	PHYS_DIR=$(pwd -P)
-
+	
 	RESULT="$PHYS_DIR/${TARGET_FILE}"
-
+	
 	echo "${RESULT}"
 }
 
+find_kicad_python_macos()
+{
+	local app
+	local python
+	
+	if [[ -n "${KICAD_CUSTOM_PATH:-}" ]]; then
+		app="${KICAD_CUSTOM_PATH%/}"
+	else
+		app="/Applications/KiCad/KiCad.app"
+	fi
+	
+	python="${app}/Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
+	if [[ -x "${python}" ]]; then
+		echo "${python}"
+		return 0
+	fi
+	
+	return 1
+}
 
-case ${OSTYPE} in
+# True if $1 is an executable that can import wxPython and pcbnew.
+python_has_kidiff_requirements()
+{
+	[[ -n "$1" && -x "$1" ]] && "$1" -c "import wx, pcbnew" >/dev/null 2>&1
+}
 
-	# macOS
-	darwin*)
+find_kicad_python_linux()
+{
+	local env_python
+	local python
+
+	# Standard Linux distro packages of KiCad install the pcbnew binding and wxPython for the distro's 
+	# system interpreter. Check the standard location first in case the user has a pyenv etc override.
+	if python_has_kidiff_requirements /usr/bin/python3; then
+		echo /usr/bin/python3
+		return 0
+	fi
+
+	# Fallback to trying the one found on PATH.
+	env_python=$(command -v python3 2>/dev/null || true)
+	if [[ "${env_python}" != "/usr/bin/python3" ]] && python_has_kidiff_requirements "${env_python}"; then
+		echo "${env_python}"
+		return 0
+	fi
+
+	return 1
+}
+
+case "$(uname -s)" in
+	Darwin)
 		SCRIPT=$(readlink_osx "$0")
 		SCRIPTPATH=$(dirname "${SCRIPT}")
 
-		if [[ -z "${KICAD_CUSTOM_PATH}" ]]; then
-			# Kicad 6 (this version has priority)
-			KICAD_VERSION=6
-			KICAD_PATH=/Applications/KiCad/KiCad.app/
-			if [[ ! -d ${KICAD_PATH} ]]; then
-				# Kicad 5
-				KICAD_VERSION=5
-				KICAD_PATH=/Applications/Kicad/kicad.app/
-				if [[ ! -d "${KICAD_PATH}" ]]; then
-					echo "Kicad (path) is missing"
-					exit 1
-				fi
-			fi
-		else
-			KICAD_VERSION="${KICAD_CUSTOM_VERSION}"
-			KICAD_PATH="${KICAD_CUSTOM_PATH}"
+		PYTHON=$(find_kicad_python_macos)
+		if [[ -z "${PYTHON}" ]]; then
+			echo "KiCad's Python was not found. Install KiCad or set KICAD_CUSTOM_PATH to a KiCad .app bundle." >&2
+			exit 1
 		fi
 
-		export PATH="/Applications/KiCad/KiCad.app/Contents/MacOS/":"${PATH}"
-
-		case ${KICAD_VERSION} in
-			5*) ${KICAD_PATH}/Contents/Frameworks/Python.framework/Versions/Current/bin/python  "${SCRIPTPATH}/../kidiff/kidiff.py" "$@" ;;
-			6*) ${KICAD_PATH}/Contents/Frameworks/Python.framework/Versions/Current/bin/python3 "${SCRIPTPATH}/../kidiff/kidiff.py" "$@" ;;
-			*)
-				echo "KICAD_CUSTOM_VERSION not set"
-				exit 1
-				;;
-				# /usr/bin/env python3 "${SCRIPTPATH}/../kidiff/kidiff.py" "$@"
-		esac
+		KICAD_APP="${PYTHON%%/Contents/Frameworks/*}"
+		KICAD_BIN_DIR="${KICAD_APP}/Contents/MacOS"
+		if [[ -d "${KICAD_BIN_DIR}" ]]; then
+			export PATH="${KICAD_BIN_DIR}:${PATH}"
+		fi
 		;;
 
-	# Linux and Windows
 	*)
 		SCRIPT=$(readlink -f "$0")
 		SCRIPTPATH=$(dirname "${SCRIPT}")
 
-		export LD_LIBRARY_PATH="/usr/lib/kicad/lib/x86_64-linux-gnu/:${LD_LIBRARY_PATH}"
-		/usr/bin/env python3 "${SCRIPTPATH}/../kidiff/kidiff.py" "$@"
-		;;
+		export LD_LIBRARY_PATH="/usr/lib/kicad/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
+		PYTHON=$(find_kicad_python_linux)
+		if [[ -z "${PYTHON}" ]]; then
+			echo "Python 3 with wxPython and KiCad's pcbnew module was not found." >&2
+			exit 1
+		fi
+		;;
 esac
+
+exec "${PYTHON}" "${SCRIPTPATH}/../kidiff/kidiff.py" "$@"

@@ -333,8 +333,6 @@ def detect_kicad_major(kicad_cli):
 
 def kidiff_environment(repo_root):
     env = os.environ.copy()
-    bin_dir = os.path.join(repo_root, "bin")
-    env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
     env["PYTHONUNBUFFERED"] = "1"
     # Keep SCM output parsing independent of the runner's locale.
     env["LC_ALL"] = "C"
@@ -581,9 +579,6 @@ def parse_args(argv=None):
 def run(args, repo_root, summary):
     """Run the selected fixtures, appending results to summary. Returns exit code."""
 
-    bin_dir = os.path.join(repo_root, "bin")
-    os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-
     if args.work_dir:
         work_root = os.path.abspath(args.work_dir)
         shutil.rmtree(work_root, ignore_errors=True)
@@ -599,7 +594,9 @@ def run(args, repo_root, summary):
     print("repo:     {}".format(repo_root), flush=True)
     print("fixtures: {}".format(os.path.abspath(args.fixtures)), flush=True)
 
-    require_tools(["kicad-cli", "plot_kicad_pcb"])
+    # kidiff now invokes the bundled plot_kicad_pcb.py with its own interpreter,
+    # so the wrapper does not need to be found on PATH.
+    require_tools(["kicad-cli"])
     kicad_cli = shutil.which("kicad-cli")
     detected_major, version_text = detect_kicad_major(kicad_cli)
     print("kicad-cli: {} (reports {})".format(kicad_cli, version_text), flush=True)

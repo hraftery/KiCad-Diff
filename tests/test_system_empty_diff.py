@@ -10,7 +10,6 @@ of blocking or serving them.
 import os
 import shutil
 import subprocess
-import sys
 
 import system_helpers as helpers
 from conftest import SYSTEM_MARKS
@@ -54,7 +53,7 @@ def test_identical_revisions_do_not_start_the_webserver(tmp_path):
     port = helpers.free_port()
 
     cmd = [
-        sys.executable,
+        helpers.KIDIFF_PYTHON,
         helpers.KIDIFF_SCRIPT,
         str(project / "board.kicad_pcb"),
         "-a", rev,

@@ -215,10 +215,10 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
     if not os.path.exists(commit_b_output_path):
         os.makedirs(commit_b_output_path)
 
-    # Build the commands as lists: the tool path may contain spaces (e.g.
-    # "/Applications/KiCad 10/..."), so a string split(" ") would break it.
-    plot1_cmd = [settings.pcb_plot_prog, "-o", "pcb", board_filename]
-    plot2_cmd = [settings.pcb_plot_prog, "-o", "pcb", board_filename]
+    # Build the commands as lists: the script path may contain spaces, so a
+    # string split(" ") would break it.
+    plot1_cmd = list(settings.pcb_plot_cmd) + ["-o", "pcb", board_filename]
+    plot2_cmd = list(settings.pcb_plot_cmd) + ["-o", "pcb", board_filename]
 
     if settings.verbose > 0:
         print("cd", commit_a_output_path + ";", " ".join(map(str, plot1_cmd)))
@@ -249,7 +249,7 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
         print(stderr_text)
 
     if not plot1_stdout or not plot2_stdout:
-        print("ERROR: Something happened with {}".format(settings.plot_prog))
+        print("ERROR: Something happened with {}".format(" ".join(plot1_cmd)))
         exit(1)
 
     # Each revision is cropped to its own content, so a layer that grew between
@@ -299,9 +299,8 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
     if not os.path.exists(commit_b_output_path):
         os.makedirs(commit_b_output_path)
 
-    # Build the commands as lists: sch_plot_prog comes from shutil.which and
-    # may contain spaces (e.g. "/Applications/KiCad 10/..."), so a string
-    # split(" ") would break the executable.
+    # Build the commands as lists: sch_plot_prog comes from tool_paths and
+    # may contain spaces, so a string split(" ") would break the executable.
     plot1_cmd = [settings.sch_plot_prog, "sch", "export", "svg", "--black-and-white", "--no-background-color", "-o", "sch", page_filename]
     plot2_cmd = [settings.sch_plot_prog, "sch", "export", "svg", "--black-and-white", "--no-background-color", "-o", "sch", page_filename]
 

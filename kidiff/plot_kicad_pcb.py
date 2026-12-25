@@ -6,23 +6,15 @@ Plot layers of kicad_pcb into .svg files
 
 import argparse
 import os
-import sys
 import re
 import shutil
-import platform
 import subprocess
 import shlex
 
 import time
 
-if platform.system() == "Darwin":
-    sys.path.insert(0, "/Applications/Kicad/kicad.app/Contents/Frameworks/python/site-packages/") # Kicad 5
-    sys.path.insert(0, "/Applications/KiCad/kicad.app/Contents/Frameworks/python/site-packages/") # Kicad 6
-    sys.path.insert(0, "/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/")     # Kicad 6 and 7
-
-if platform.system() == "Linux":
-    sys.path.insert(0, "/usr/lib/kicad/lib/python3/dist-packages/") # Kicad 7
-
+# This script must run under KiCad's Python (the plugin and bin wrappers
+# select it): pcbnew is only importable from that interpreter.
 import pcbnew as pn
 
 if hasattr(pn, 'GetBuildVersion'):
