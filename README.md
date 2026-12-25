@@ -8,11 +8,15 @@
 
 Visually compare revisions of KiCad schematic and board files.
 
-The sheets of a schematic and the layers of a board in a KiCad project are both exported to SVG, and the output is presented as a gallery of images on a web page. Clicking on a tile presents a visual diff that can be zoomed and panned, with differences highlighted using colour.
+The sheets of a schematic and the layers of a board in a KiCad project are both exported to SVG,
+and the output is presented as a gallery of images on a web page. Clicking on a tile presents a
+visual diff that can be zoomed and panned, with differences highlighted using colour.
 
-The revisions are also analysed for meaningful differences, both graphical and otherwise. Those characterstics are presented in tables showing their values side-by-side.
+The revisions are also analysed for meaningful differences, both graphical and otherwise. Those
+characterstics are presented in tables showing their values side-by-side.
 
-Files and characteristics that are the same are clearly indicated, and the visual diff can be zoomed to include only the section that is different. This makes subtle differences easy to spot.
+Files and characteristics that are the same are clearly indicated, and the visual diff can be
+zoomed to include only the section that is different. This makes subtle differences easy to spot.
 
 
 ## Instructions
@@ -20,48 +24,51 @@ Files and characteristics that are the same are clearly indicated, and the visua
 ### Dependencies
 
 - KiCad 7 or later
-- Python 3
+  - Python 3
+  - `pcbnew` (the KiCad Python library)
   - `wxPython` (for the revision picker ui)
 - A version control tool like Git, Fossil or Subversion.
 
 #### Installing Python dependencies
+
+By default, a KiCad install includes the Python, `pcbnew` and `wxPython` dependencies, so there is
+nothing more to be done.
+
+If your KiCad build doesn't include `wxPython`, the following will install it in your system wide
+Python install:
 
 ```bash
 cd KiCad-Diff
 pip3 install -r requirements.txt
 ```
 
-_On Ubuntu_, wxWidgets can be installed with:
+Or on Ubuntu, install it with:
 ```bash
 sudo apt install python3-wxgtk4.0
 ```
 
 ### KiCad tool discovery
 
-Diffs are created based on exports from the KiCad design files. Board exports are made
-with the Python library `pcbnew` (via the bundled `kidiff/plot_kicad_pcb.py`, run with
-the current Python interpreter). Schematic exports are generated using `kicad-cli`.
-`kidiff` finds KiCad's tools through `kidiff/tool_paths.py`:
+KiCad-Diff creates diffs based on exports from the KiCad design files. Board exports are made
+with the Python library `pcbnew`, while schematic exports are generated using KiCad's `kicad-cli`.
+So KiCad-Diff must be able to find KiCad's installation. It does this with `kidiff/tool_paths.py`.
 
-- first on `PATH`;
-- then in common install locations: the macOS app bundle
-  `/Applications/KiCad/KiCad.app`, Linux package locations (`/usr/bin`,
-  `/usr/local/bin`, Snap, Flatpak, `/opt/kicad`), and Windows installs under
-  `Program Files/KiCad/<version>/bin`.
+The expected location depends on the OS:
 
-`bin/kidiff` and `bin/plot_kicad_pcb` select KiCad's bundled Python on macOS
-directly (without needing a system Python) and a `pcbnew`-capable Python on Linux.
-Set `KICAD_CUSTOM_PATH` to a KiCad `.app` bundle to override the macOS location.
-`plot_kicad_pcb.py` imports `pcbnew` directly, so run it through `bin/plot_kicad_pcb`
-or KiCad's Python; board plotting no longer requires a `plot_kicad_pcb` command on
-`PATH`.
+- macOS: inside the app bundle `/Applications/KiCad/KiCad.app`.
+- Linux: in package locations: `/usr/bin`; `/usr/local/bin`; Snap; Flatpak; or `/opt/kicad`.
+- Windows: under `Program Files/KiCad/<version>/bin`.
 
-If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and
-continues with PCB-only output.
+For convenient command line use, the `bin/kidiff` and `bin/plot_kicad_pcb` wrappers first find
+and launch KiCad's Python. Set `KICAD_CUSTOM_PATH` to a KiCad `.app` bundle to override the
+macOS location.
+
+If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and continues
+with PCB-only output.
 
 ## Usage
 
-Add the script path to your PATH too so `kidiff` and `plot_kicad_pcb` will be available.
+Add the bin folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be available.
 This can be done easily with:
 
 ```bash
