@@ -1,6 +1,6 @@
 {
-  "color": "red",
+  "color": "brightgreen",
   "label": "KiCad 9 fossil",
-  "message": "0/3 passed",
+  "message": "4/4 passed",
   "schemaVersion": 1
 }
