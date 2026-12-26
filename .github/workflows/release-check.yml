@@ -51,8 +51,6 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: ubuntu:${{ inputs.ubuntu_version }}
-      # The container lacks a USER environment variable and fossil fails. Try this.
-      options: --user 1000:128
     timeout-minutes: 60
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -118,8 +116,10 @@ jobs:
           fossil version
 
       - name: Run release fixture matrix
+        # The container lacks a USER environment variable and fossil fails, so set it first.
         run: |
           export PATH="/usr/bin:/bin:${PATH}"
+          export USER="root"
           /usr/bin/python3 release/ci/run_release_tests.py \
             --fixtures "$GITHUB_WORKSPACE/fixtures" \
             --kicad-major "${{ inputs.kicad_major }}" \
