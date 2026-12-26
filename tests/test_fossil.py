@@ -43,6 +43,17 @@ def fossil_head(cwd):
     raise AssertionError("no checkout hash in fossil status")
 
 
+def _extract_pages(page_path, wc, page, commit_a, commit_b, project="project"):
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(wc), project, page, commit_a, commit_b, page=True
+    )
+    scm.get_pages(
+        page_path, str(wc), project, page,
+        artifact_a, artifact_b, datetime_a, datetime_b,
+    )
+    return artifact_a, artifact_b, datetime_a, datetime_b
+
+
 @pytest.fixture
 def fossil_project(tmp_path, monkeypatch):
     """A fossil checkout with a nested KiCad project and a schematic outside it."""
@@ -134,7 +145,7 @@ def test_get_pages_local_copies_all_sheets(fossil_project, tmp_path):
     page = "top.kicad_sch"
 
     try:
-        scm.get_pages(str(wc / "project" / page), str(wc), "project", page, page, page)
+        _extract_pages(str(wc / "project" / page), wc, page, page, page)
     finally:
         settings.output_dir = previous_output
 
@@ -158,10 +169,9 @@ def test_get_pages_accepts_board_filename_for_working_copy(fossil_project, tmp_p
     page = "top.kicad_sch"
 
     try:
-        scm.get_pages(
+        _extract_pages(
             str(wc / "project" / page),
-            str(wc),
-            "project",
+            wc,
             page,
             "some-other-board.kicad_pcb",
             "some-other-board.kicad_pcb",
@@ -191,7 +201,7 @@ def test_get_pages_preserves_exact_file_contents(fossil_project, tmp_path):
     settings.output_dir = str(out)
 
     try:
-        scm.get_pages(str(page_path), str(wc), "project", page, rev, "Working copy")
+        _extract_pages(str(page_path), wc, page, rev, "Working copy")
     finally:
         settings.output_dir = previous_output
 
@@ -215,8 +225,8 @@ def test_get_pages_extracts_revision_sheets(fossil_project, tmp_path):
     try:
         artefacts = scm.get_artefacts(str(wc), "project", "board.kicad_pcb")
         rev_entry = next(a for a in artefacts if a.startswith(rev1[:6]))
-        scm.get_pages(
-            str(wc / "project" / page), str(wc), "project", page, rev_entry, rev2
+        _extract_pages(
+            str(wc / "project" / page), wc, page, rev_entry, rev2
         )
     finally:
         settings.output_dir = previous_output
@@ -238,21 +248,22 @@ def test_get_revision_info_is_board_independent(fossil_project, tmp_path):
     settings.output_dir = str(tmp_path / "out")
 
     try:
-        artifact1, artifact2, datetimes = scm.get_revision_info(
+        artifact1, artifact2, datetime1, datetime2 = scm.get_revision_info(
             str(wc), "project", "top.kicad_sch", rev1, rev2
         )
     finally:
         settings.output_dir = previous_output
 
     assert (artifact1, artifact2) == (rev1[:6], rev2[:6])
-    fields = datetimes.split(" ")
-    assert len(fields) == 4, datetimes
-    assert len(fields[0]) == 10 and fields[0][4] == "-"
-    assert len(fields[1]) == 8 and fields[1][2] == ":"
+    for datetimes in (datetime1, datetime2):
+        fields = datetimes.split(" ")
+        assert len(fields) == 2, datetimes
+        assert len(fields[0]) == 10 and fields[0][4] == "-"
+        assert len(fields[1]) == 8 and fields[1][2] == ":"
 
     artifacts = scm.get_artefacts(str(wc), "project", "top.kicad_sch")
     rev_entry = next(a for a in artifacts if a.startswith(rev1[:6]))
-    entry_artifact, working_copy_artifact, _datetimes = scm.get_revision_info(
+    entry_artifact, working_copy_artifact, _datetime1, _datetime2 = scm.get_revision_info(
         str(wc), "project", "top.kicad_sch", rev_entry, "Working copy"
     )
     assert entry_artifact == rev1[:6]

@@ -106,8 +106,15 @@ def test_get_pages_local_copies_all_sheets(git_project, tmp_path):
 
     page = "top.kicad_sch"
 
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo), "project", page, page, page, page=True
+    )
+
     try:
-        scm.get_pages(str(repo / "project" / page), str(repo), "project", page, page, page)
+        scm.get_pages(
+            str(repo / "project" / page), str(repo), "project", page,
+            artifact_a, artifact_b, datetime_a, datetime_b,
+        )
     finally:
         settings.output_dir = previous_output
 
@@ -130,14 +137,25 @@ def test_get_pages_accepts_board_filename_for_working_copy(git_project, tmp_path
 
     page = "top.kicad_sch"
 
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo),
+        "project",
+        page,
+        "some-other-board.kicad_pcb",
+        "some-other-board.kicad_pcb",
+        page=True,
+    )
+
     try:
         scm.get_pages(
             str(repo / "project" / page),
             str(repo),
             "project",
             page,
-            "some-other-board.kicad_pcb",
-            "some-other-board.kicad_pcb",
+            artifact_a,
+            artifact_b,
+            datetime_a,
+            datetime_b,
         )
     finally:
         settings.output_dir = previous_output
@@ -174,8 +192,15 @@ def test_get_pages_preserves_exact_file_contents(git_project, tmp_path):
     out.mkdir()
     settings.output_dir = str(out)
 
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo), "project", page, rev, "Working copy", page=True
+    )
+
     try:
-        scm.get_pages(str(page_path), str(repo), "project", page, rev, "Working copy")
+        scm.get_pages(
+            str(page_path), str(repo), "project", page,
+            artifact_a, artifact_b, datetime_a, datetime_b,
+        )
     finally:
         settings.output_dir = previous_output
 
@@ -207,16 +232,19 @@ def test_get_boards_carries_on_when_two_revisions_are_identical(tmp_path):
     out.mkdir()
     settings.output_dir = str(out)
 
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo), "project", "board.kicad_pcb", rev, rev
+    )
+
     try:
-        result = scm.get_boards(
-            str(board), str(repo), "project", "board.kicad_pcb", rev, rev
+        scm.get_boards(
+            str(board), str(repo), "project", "board.kicad_pcb",
+            artifact_a, artifact_b, datetime_a, datetime_b,
         )
     finally:
         settings.output_dir = previous_output
 
-    assert result is not None
-    artifact1, artifact2, _datetimes = result
-    assert artifact1 == artifact2 == rev
+    assert artifact_a == artifact_b == rev
     assert (out / rev / "board.kicad_pcb").is_file()
 
 
@@ -225,21 +253,22 @@ def test_get_revision_info_is_board_independent(git_project):
 
     repo, rev1, rev2 = git_project
 
-    artifact1, artifact2, datetimes = scm.get_revision_info(
+    artifact1, artifact2, datetime1, datetime2 = scm.get_revision_info(
         str(repo), "project", "top.kicad_sch", rev1, "Working copy", page=True
     )
 
     assert artifact1 == rev1
     assert artifact2 == "working_copy"
-    fields = datetimes.split(" ")
-    assert len(fields) == 4, datetimes
-    assert len(fields[0]) == 10 and fields[0][4] == "-"
-    assert len(fields[1]) == 8 and fields[1][2] == ":"
+    for datetimes in (datetime1, datetime2):
+        fields = datetimes.split(" ")
+        assert len(fields) == 2, datetimes
+        assert len(fields[0]) == 10 and fields[0][4] == "-"
+        assert len(fields[1]) == 8 and fields[1][2] == ":"
 
     artifacts = scm.get_artefacts(str(repo), "project", "top.kicad_sch")
     rev_entry = next(a for a in artifacts if a.startswith(rev1[:7]))
-    entry_artifact, working_copy, _datetimes = scm.get_revision_info(
+    entry_artifact, second, _datetime1, _datetime2 = scm.get_revision_info(
         str(repo), "project", "top.kicad_sch", rev_entry, rev2
     )
     assert entry_artifact == rev_entry.split(" ")[0]
-    assert working_copy == rev2
+    assert second == rev2

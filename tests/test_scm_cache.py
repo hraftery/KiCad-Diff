@@ -95,25 +95,37 @@ def output_dir(tmp_path):
 
 
 def get_boards(repo, rev1, rev2):
-    return scm.get_boards(
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo), "project", "board.kicad_pcb", rev1, rev2
+    )
+    scm.get_boards(
         str(repo / "project" / "board.kicad_pcb"),
         str(repo),
         "project",
         "board.kicad_pcb",
-        rev1,
-        rev2,
+        artifact_a,
+        artifact_b,
+        datetime_a,
+        datetime_b,
     )
+    return artifact_a, artifact_b, datetime_a, datetime_b
 
 
 def get_pages(repo, rev1, rev2):
-    return scm.get_pages(
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo), "project", "board.kicad_sch", rev1, rev2, page=True
+    )
+    scm.get_pages(
         str(repo / "project" / "board.kicad_sch"),
         str(repo),
         "project",
         "board.kicad_sch",
-        rev1,
-        rev2,
+        artifact_a,
+        artifact_b,
+        datetime_a,
+        datetime_b,
     )
+    return artifact_a, artifact_b, datetime_a, datetime_b
 
 
 def test_get_boards_reuses_cached_folder(cached_project, output_dir):
@@ -236,3 +248,51 @@ def test_get_pages_reuses_cached_folder(cached_project, output_dir):
 
     assert file_text(rev1_dir / "board.kicad_sch") == "first sheet"
     assert file_text(rev1_dir / "sub.kicad_sch") == "first sub-sheet"
+
+
+def test_get_revision_info_reuses_cached_datetime(cached_project, output_dir):
+    """A cached folder supplies its commit datetime without asking the SCM."""
+
+    repo, rev1, rev2 = cached_project
+    get_boards(repo, rev1, rev2)
+
+    manifest_path = output_dir / rev1 / ".kidiff-pcb-cache.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["datetime"] = "1999-12-31 23:59:59"
+    manifest_path.write_text(json.dumps(manifest))
+
+    artifact_a, artifact_b, datetime_a, _datetime_b = scm.get_revision_info(
+        str(repo), "project", "board.kicad_pcb", rev1, rev2
+    )
+
+    assert artifact_a == rev1
+    assert artifact_b == rev2
+    assert datetime_a == "1999-12-31 23:59:59"
+
+    settings.no_cache = True
+    _artifact_a, _artifact_b, refreshed_a, _refreshed_b = scm.get_revision_info(
+        str(repo), "project", "board.kicad_pcb", rev1, rev2
+    )
+    assert refreshed_a != "1999-12-31 23:59:59"
+
+
+def test_get_pages_cache_stores_datetime_for_revision_info(cached_project, output_dir):
+    """Schematic extraction records the datetime schematic-only runs reuse."""
+
+    repo, rev1, rev2 = cached_project
+    _artifact_a, _artifact_b, datetime_a, _datetime_b = get_pages(repo, rev1, rev2)
+
+    manifest = json.loads(
+        (output_dir / rev1 / ".kidiff-sch-cache.json").read_text()
+    )
+    assert manifest["datetime"] == datetime_a
+
+    manifest["datetime"] = "2000-01-01 00:00:00"
+    (output_dir / rev1 / ".kidiff-sch-cache.json").write_text(json.dumps(manifest))
+
+    artifact_a, artifact_b, cached_a, _cached_b = scm.get_revision_info(
+        str(repo), "project", "board.kicad_sch", rev1, rev2, page=True
+    )
+    assert artifact_a == rev1
+    assert artifact_b == rev2
+    assert cached_a == "2000-01-01 00:00:00"

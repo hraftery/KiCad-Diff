@@ -12,6 +12,9 @@ CACHE_MANIFEST_TEMPLATE = ".kidiff-{}-cache.json"
 
 class scm:
 
+    # Name recorded in extraction manifests; set by each adapter.
+    SCM_NAME = None
+
     # The extraction stages that keep their own manifest in a revision folder.
     PCB_CACHE = "pcb"
     SCH_CACHE = "sch"
@@ -69,7 +72,7 @@ class scm:
         )
 
     @staticmethod
-    def read_revision_cache(output_dir, artifact, kind, scm_name, repo_path, revision, project_path, required_file):
+    def read_revision_cache(output_dir, artifact, kind, scm_name, repo_path, revision, project_path, required_file, log_hit=True):
         """Returns a revision's cache manifest when its folder can be reused.
 
         A folder is reused when --no-cache was not passed, it holds a manifest
@@ -108,7 +111,7 @@ class scm:
         ):
             return None
 
-        if settings.verbose > 0:
+        if settings.verbose > 0 and log_hit:
             print("Using cached {} files for {}".format(kind, artifact))
 
         return manifest
@@ -151,23 +154,95 @@ class scm:
         return scm.local_file_datetime(local)
 
     @staticmethod
-    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
-        pass
-
-    @staticmethod
-    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
-        pass
-
-    @staticmethod
-    def get_revision_info(repo_path, kicad_project_dir, filename, commit_a, commit_b, page=False):
-        """Normalise commits to revision folder names and their datetimes.
-
-        Returns ``(artifact_a, artifact_b, "date1 time1 date2 time2")`` without
-        extracting files.  Used by schematic-only runs, which have no board
-        file for ``get_boards`` to report the commit datetimes.
-        """
+    def _artifact_id(commit):
+        """Return the revision folder name for a non-working-copy history entry."""
 
         raise NotImplementedError
+
+    @staticmethod
+    def _commit_datetime(repo_path, artifact):
+        """Return a revision's "YYYY-MM-DD HH:MM:SS" datetime."""
+
+        raise NotImplementedError
+
+    @classmethod
+    def get_revision_info(cls, repo_path, kicad_project_dir, filename, commit_a, commit_b, page=False):
+        """Normalise commits to revision folder names and their datetimes.
+
+        Returns ``(artifact_a, artifact_b, datetime_a, datetime_b)`` without
+        extracting files. This is the single place that resolves working-copy
+        aliases and history-entry spellings for the SCM; ``get_boards`` and
+        ``get_pages`` only extract the resolved revision folders.
+
+        A valid extraction cache supplies the datetime for a revision whose
+        files are already present, so an offline run can reuse cached folders
+        without asking the SCM for the commit date.
+        """
+
+        prj_path = kicad_project_dir + "/"
+        if kicad_project_dir == ".":
+            prj_path = ""
+
+        if page:
+            kind = cls.SCH_CACHE
+            project_path = kicad_project_dir
+        else:
+            kind = cls.PCB_CACHE
+            project_path = os.path.join(prj_path, filename)
+
+        def normalise(commit):
+            is_wc = (
+                cls.is_working_copy_page(commit, filename)
+                if page
+                else cls.is_working_copy(commit, filename)
+            )
+            if is_wc:
+                return cls.WORKING_COPY_DIR, True
+            return cls._artifact_id(commit), False
+
+        def datetime_for(artifact, is_wc):
+            if is_wc:
+                return cls.working_copy_datetime(repo_path, kicad_project_dir, filename)
+
+            output_dir = getattr(settings, "output_dir", None)
+            if output_dir:
+                cache = cls.read_revision_cache(
+                    output_dir, artifact, kind, cls.SCM_NAME,
+                    repo_path, artifact, project_path, filename,
+                    log_hit=False,
+                )
+                if cache is not None and cache.get("datetime"):
+                    return cache["datetime"]
+
+            return cls._commit_datetime(repo_path, artifact)
+
+        artifact1, is_wc1 = normalise(commit_a)
+        artifact2, is_wc2 = normalise(commit_b)
+
+        return (
+            artifact1,
+            artifact2,
+            datetime_for(artifact1, is_wc1),
+            datetime_for(artifact2, is_wc2),
+        )
+
+    @staticmethod
+    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, artifact_a, artifact_b, datetime_a, datetime_b):
+        """Extract both revisions' board files into output/<artifact>/.
+
+        The artifacts and datetimes come from ``get_revision_info()``; this
+        stage only writes files and cache manifests.
+        """
+        pass
+
+    @staticmethod
+    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, artifact_a, artifact_b, datetime_a, datetime_b):
+        """Extract both revisions' schematic files into output/<artifact>/.
+
+        The artifacts and datetimes come from ``get_revision_info()``; this
+        stage only writes files and cache manifests.
+        """
+        pass
 
     @staticmethod
     def get_artefacts(repo_path, board_filename):

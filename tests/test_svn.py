@@ -16,6 +16,28 @@ def run_svn(*args, cwd=None):
     subprocess.run(args, check=True, capture_output=True, text=True, cwd=cwd)
 
 
+def _extract_boards(board_path, working_copy, board, commit_a, commit_b, project="project"):
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(working_copy), project, board, commit_a, commit_b
+    )
+    scm.get_boards(
+        board_path, str(working_copy), project, board,
+        artifact_a, artifact_b, datetime_a, datetime_b,
+    )
+    return artifact_a, artifact_b, datetime_a, datetime_b
+
+
+def _extract_pages(page_path, working_copy, page, commit_a, commit_b, project="project"):
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(working_copy), project, page, commit_a, commit_b, page=True
+    )
+    scm.get_pages(
+        page_path, str(working_copy), project, page,
+        artifact_a, artifact_b, datetime_a, datetime_b,
+    )
+    return artifact_a, artifact_b, datetime_a, datetime_b
+
+
 @pytest.fixture(scope="module")
 def svn_project(tmp_path_factory):
     """Create one small SVN repository with a nested KiCad project.
@@ -117,8 +139,8 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
     page_path = str(working_copy / "project" / page)
 
     try:
-        first = scm.get_boards(board_path, str(working_copy), "project", board, "1", "2")
-        scm.get_pages(page_path, str(working_copy), "project", page, "1", "2")
+        first = _extract_boards(board_path, working_copy, board, "1", "2")
+        _extract_pages(page_path, working_copy, page, "1", "2")
 
         rev1_dir = out / "1"
         assert (rev1_dir / board).read_text() == "board"
@@ -127,16 +149,16 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
         (rev1_dir / board).write_text("cached board")
         (rev1_dir / page).write_text("cached sheet")
 
-        second = scm.get_boards(board_path, str(working_copy), "project", board, "1", "2")
-        scm.get_pages(page_path, str(working_copy), "project", page, "1", "2")
+        second = _extract_boards(board_path, working_copy, board, "1", "2")
+        _extract_pages(page_path, working_copy, page, "1", "2")
 
         assert (rev1_dir / board).read_text() == "cached board"
         assert (rev1_dir / page).read_text() == "cached sheet"
         assert second == first
 
         settings.no_cache = True
-        scm.get_boards(board_path, str(working_copy), "project", board, "1", "2")
-        scm.get_pages(page_path, str(working_copy), "project", page, "1", "2")
+        _extract_boards(board_path, working_copy, board, "1", "2")
+        _extract_pages(page_path, working_copy, page, "1", "2")
 
         assert (rev1_dir / board).read_text() == "board"
         assert (rev1_dir / page).read_text() == "top schematic"
@@ -169,8 +191,14 @@ def test_working_copy_artefact_writes_pages_to_local(svn_project, tmp_path):
         artefacts = scm.get_artefacts(str(working_copy), "project", board)
         working_copy_artifact = artefacts[0]
 
-        scm.get_boards(str(working_copy / "project" / board), str(working_copy), "project", board, working_copy_artifact, "1")
-        scm.get_pages(str(working_copy / "project" / page), str(working_copy), "project", page, working_copy_artifact, "1")
+        _extract_boards(
+            str(working_copy / "project" / board), working_copy, board,
+            working_copy_artifact, "1",
+        )
+        _extract_pages(
+            str(working_copy / "project" / page), working_copy, page,
+            working_copy_artifact, "1",
+        )
 
         assert (out / "working_copy" / board).read_text() == "board two"
         assert (out / "working_copy" / page).read_text() == "top schematic"
@@ -205,19 +233,20 @@ def test_get_revision_info_is_board_independent(svn_project):
 
     working_copy, _repo = svn_project
 
-    artifact1, artifact2, datetimes = scm.get_revision_info(
+    artifact1, artifact2, datetime1, datetime2 = scm.get_revision_info(
         str(working_copy), "project", "top.kicad_sch", "1", "2"
     )
 
     assert (artifact1, artifact2) == ("1", "2")
-    fields = datetimes.split(" ")
-    assert len(fields) == 4, datetimes
-    assert len(fields[0]) == 10 and fields[0][4] == "-"
-    assert len(fields[1]) == 8 and fields[1][2] == ":"
+    for datetimes in (datetime1, datetime2):
+        fields = datetimes.split(" ")
+        assert len(fields) == 2, datetimes
+        assert len(fields[0]) == 10 and fields[0][4] == "-"
+        assert len(fields[1]) == 8 and fields[1][2] == ":"
 
     artifacts = scm.get_artefacts(str(working_copy), "project", "top.kicad_sch")
     rev_entry = next(a for a in artifacts if a.startswith("1 |"))
-    entry_artifact, working_copy_artifact, _datetimes = scm.get_revision_info(
+    entry_artifact, working_copy_artifact, _datetime1, _datetime2 = scm.get_revision_info(
         str(working_copy), "project", "top.kicad_sch", rev_entry, artifacts[0]
     )
     assert entry_artifact == "1"

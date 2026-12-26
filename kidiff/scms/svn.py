@@ -1,4 +1,3 @@
-import time
 import os
 import shutil
 import sys
@@ -10,26 +9,32 @@ from datetime import datetime
 
 class scm(generic_scm):
 
+    SCM_NAME = "svn"
+
     @staticmethod
-    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
-        """Given two SVN revisions, write out two kicad_pcb files to their respective
-        directories (named after the revision number). Returns the date and time of both commits"""
+    def _artifact_id(commit):
+        return commit.split(" |")[0].strip()
 
-        if scm.is_working_copy(commit_a, board_filename):
-            commit_a = board_filename
+    @staticmethod
+    def _commit_datetime(repo_path, artifact):
+        stdout, _stderr = settings.run_cmd(repo_path, ["svn", "log", "-r", artifact])
+        lines = stdout.splitlines()
+        if len(lines) >= 2:
+            parts = lines[1].split("|")
+            if len(parts) >= 3:
+                fields = parts[2].split(" ")
+                if len(fields) >= 3:
+                    return fields[1] + " " + fields[2]
+        return ""
 
-        if scm.is_working_copy(commit_b, board_filename):
-            commit_b = board_filename
+    @staticmethod
+    def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, artifact_a, artifact_b, datetime_a, datetime_b):
+        """Write both revisions' kicad_pcb files into output/<artifact>/.
 
-        if not commit_a == board_filename:
-            artifact1, *tail = commit_a.split(" |")
-        else:
-            artifact1 = generic_scm.WORKING_COPY_DIR
-
-        if not commit_b == board_filename:
-            artifact2, *tail = commit_b.split(" |")
-        else:
-            artifact2 = generic_scm.WORKING_COPY_DIR
+        The artifacts and datetimes are resolved by ``get_revision_info()``.
+        A ``working_copy`` artifact copies the local board; any other artifact
+        is fetched from that SVN revision.
+        """
 
         # Using this to fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
@@ -37,92 +42,66 @@ class scm(generic_scm):
             prj_path = ""
 
         board_subpath = os.path.join(prj_path, board_filename)
+        is_local1 = artifact_a == generic_scm.WORKING_COPY_DIR
+        is_local2 = artifact_b == generic_scm.WORKING_COPY_DIR
 
         cache1 = scm.read_revision_cache(
-            settings.output_dir, artifact1, generic_scm.PCB_CACHE, "svn",
-            repo_path, artifact1, board_subpath, board_filename,
+            settings.output_dir, artifact_a, generic_scm.PCB_CACHE, scm.SCM_NAME,
+            repo_path, artifact_a, board_subpath, board_filename,
         )
         cache2 = scm.read_revision_cache(
-            settings.output_dir, artifact2, generic_scm.PCB_CACHE, "svn",
-            repo_path, artifact2, board_subpath, board_filename,
+            settings.output_dir, artifact_b, generic_scm.PCB_CACHE, scm.SCM_NAME,
+            repo_path, artifact_b, board_subpath, board_filename,
         )
 
-        if (cache1 is None or cache2 is None) and (not commit_a == board_filename) and (not commit_b == board_filename):
-            cmd = ["svn", "diff", "--summarize", "-r", artifact1 + ":" + artifact2, prj_path + board_filename,]
+        if (cache1 is None or cache2 is None) and not is_local1 and not is_local2:
+            cmd = ["svn", "diff", "--summarize", "-r", artifact_a + ":" + artifact_b, prj_path + board_filename,]
 
             stdout, stderr = settings.run_cmd(repo_path, cmd)
-            changed, *boardName = stdout
+            changed = stdout[:1]
 
             if changed != "M":
                 print("\nThere is no difference in .kicad_pcb file in selected commits")
 
         outputDir1 = os.path.join(
-            settings.output_dir, artifact1
+            settings.output_dir, artifact_a
         )
         if not os.path.exists(outputDir1):
             os.makedirs(outputDir1)
 
         outputDir2 = os.path.join(
-            settings.output_dir, artifact2
+            settings.output_dir, artifact_b
         )
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
 
-        if not commit_a == board_filename:
-            if cache1 is not None:
-                time1 = cache1["datetime"]
+        if cache1 is None:
+            if is_local1:
+                shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
             else:
-                svnArtifact1 = ["svn", "cat", "-r", artifact1, board_subpath]
+                svnArtifact1 = ["svn", "cat", "-r", artifact_a, board_subpath]
                 stdout, stderr = settings.run_cmd(repo_path, svnArtifact1)
                 with open(os.path.join(outputDir1, board_filename), "w") as fout1:
                     fout1.write(stdout)
 
-                svnDateTime1 = ["svn", "log", "-r", artifact1]
-                stdout, stderr = settings.run_cmd(repo_path, svnDateTime1)
-                cmt = (stdout.splitlines()[1]).split("|")
-                _, SVNdate1, SVNtime1, SVNutc, *_ = cmt[2].split(" ")
-                time1 = SVNdate1 + " " + SVNtime1
-
                 scm.write_revision_cache(
-                    settings.output_dir, artifact1, generic_scm.PCB_CACHE, "svn",
-                    repo_path, artifact1, board_subpath, time1,
+                    settings.output_dir, artifact_a, generic_scm.PCB_CACHE, scm.SCM_NAME,
+                    repo_path, artifact_a, board_subpath, datetime_a,
                 )
-        else:
-            artifact1 = board_filename
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir1, board_filename))
-            modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
-            SVNdate1 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
-            SVNtime1 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
-            time1 = SVNdate1 + " " + SVNtime1
 
-        if not commit_b == board_filename:
-            if cache2 is not None:
-                time2 = cache2["datetime"]
+        if cache2 is None:
+            if is_local2:
+                shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
             else:
-                svnArtifact2 = ["svn", "cat", "-r", artifact2, board_subpath]
+                svnArtifact2 = ["svn", "cat", "-r", artifact_b, board_subpath]
                 stdout, stderr = settings.run_cmd(repo_path, svnArtifact2)
                 with open(os.path.join(outputDir2, board_filename), "w") as fout2:
                     fout2.write(stdout)
 
-                svnDateTime2 = ["svn", "log", "-r", artifact2]
-                stdout, stderr = settings.run_cmd(repo_path, svnDateTime2)
-                cmt = (stdout.splitlines()[1]).split("|")
-                _, SVNdate2, SVNtime2, SVNutc, *_ = cmt[2].split(" ")
-                time2 = SVNdate2 + " " + SVNtime2
-
                 scm.write_revision_cache(
-                    settings.output_dir, artifact2, generic_scm.PCB_CACHE, "svn",
-                    repo_path, artifact2, board_subpath, time2,
+                    settings.output_dir, artifact_b, generic_scm.PCB_CACHE, scm.SCM_NAME,
+                    repo_path, artifact_b, board_subpath, datetime_b,
                 )
-        else:
-            artifact2 = board_filename
-            shutil.copyfile(kicad_pcb_path, os.path.join(outputDir2, board_filename))
-            modTimesinceEpoc = os.path.getmtime(kicad_pcb_path)
-            SVNdate2 = time.strftime("%Y-%m-%d", time.localtime(modTimesinceEpoc))
-            SVNtime2 = time.strftime("%H:%M:%S", time.localtime(modTimesinceEpoc))
-            time2 = SVNdate2 + " " + SVNtime2
-
-        return artifact1, artifact2, time1 + " " + time2
 
     @staticmethod
     def _get_sch_files(repo_path, kicad_project_dir, revision=None):
@@ -171,102 +150,54 @@ class scm(generic_scm):
                     fout.write(stdout)
     
     @staticmethod
-    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
-        """Given two svn commits (in the format returned by the oddly named `get_artefacts`),
-        write out two sets of kicad_sch files to their respective directories (named after the
-        artifact). Returns the date and time of both commits"""
-        
-        if scm.is_working_copy_page(commit_a, page_filename):
-            commit_a = page_filename
-        
-        if scm.is_working_copy_page(commit_b, page_filename):
-            commit_b = page_filename
-        
-        isLocal1 = scm.is_working_copy_page(commit_a, page_filename)
-        isLocal2 = scm.is_working_copy_page(commit_b, page_filename)
-        
-        rev1 = generic_scm.WORKING_COPY_DIR if isLocal1 else commit_a.split(" ")[0]
-        rev2 = generic_scm.WORKING_COPY_DIR if isLocal2 else commit_b.split(" ")[0]
+    def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, artifact_a, artifact_b, datetime_a, datetime_b):
+        """Write all kicad_sch files for each resolved revision folder."""
         
         # Fix the path when there is no subproject
         prj_path = kicad_project_dir + "/"
         if kicad_project_dir == ".":
             prj_path = ""
 
+        isLocal1 = artifact_a == generic_scm.WORKING_COPY_DIR
+        isLocal2 = artifact_b == generic_scm.WORKING_COPY_DIR
+
         cache1 = scm.read_revision_cache(
-            settings.output_dir, rev1, generic_scm.SCH_CACHE, "svn",
-            repo_path, rev1, kicad_project_dir, page_filename,
+            settings.output_dir, artifact_a, generic_scm.SCH_CACHE, scm.SCM_NAME,
+            repo_path, artifact_a, kicad_project_dir, page_filename,
         )
         cache2 = scm.read_revision_cache(
-            settings.output_dir, rev2, generic_scm.SCH_CACHE, "svn",
-            repo_path, rev2, kicad_project_dir, page_filename,
+            settings.output_dir, artifact_b, generic_scm.SCH_CACHE, scm.SCM_NAME,
+            repo_path, artifact_b, kicad_project_dir, page_filename,
         )
 
         if (cache1 is None or cache2 is None) and (not isLocal1) and (not isLocal2):
-            cmd = ["svn", "diff", "--summarize", "-r", rev1 + ":" + rev2, kicad_project_dir]
+            cmd = ["svn", "diff", "--summarize", "-r", artifact_a + ":" + artifact_b, kicad_project_dir]
             stdout, stderr = settings.run_cmd(repo_path, cmd)
             changed = any(path.endswith(".kicad_sch") for path in stdout.splitlines())
             
             if not changed: # just show a message, but then carry on so the files still get written
                 print("\nThere is no difference in .kicad_sch file in selected commits")
         
-        outputDir1 = os.path.join(settings.output_dir, rev1)
-        outputDir2 = os.path.join(settings.output_dir, rev2)
+        outputDir1 = os.path.join(settings.output_dir, artifact_a)
+        outputDir2 = os.path.join(settings.output_dir, artifact_b)
         if not os.path.exists(outputDir1):
             os.makedirs(outputDir1)
         if not os.path.exists(outputDir2):
             os.makedirs(outputDir2)
         
         if cache1 is None:
-            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, rev1, isLocal1, page_filename)
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir1, artifact_a, isLocal1, page_filename)
             scm.write_revision_cache(
-                settings.output_dir, rev1, generic_scm.SCH_CACHE, "svn",
-                repo_path, rev1, kicad_project_dir, None,
+                settings.output_dir, artifact_a, generic_scm.SCH_CACHE, scm.SCM_NAME,
+                repo_path, artifact_a, kicad_project_dir, datetime_a,
             )
 
         if cache2 is None:
-            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, rev2, isLocal2, page_filename)
+            scm._write_pages(repo_path, kicad_project_dir, prj_path, outputDir2, artifact_b, isLocal2, page_filename)
             scm.write_revision_cache(
-                settings.output_dir, rev2, generic_scm.SCH_CACHE, "svn",
-                repo_path, rev2, kicad_project_dir, None,
+                settings.output_dir, artifact_b, generic_scm.SCH_CACHE, scm.SCM_NAME,
+                repo_path, artifact_b, kicad_project_dir, datetime_b,
             )
-    
-    @staticmethod
-    def get_revision_info(repo_path, kicad_project_dir, filename, commit_a, commit_b, page=False):
-        """Normalise SVN revisions to revision folders and return their datetimes."""
-
-        def normalise(commit):
-            is_wc = (
-                scm.is_working_copy_page(commit, filename)
-                if page
-                else scm.is_working_copy(commit, filename)
-            )
-            if is_wc:
-                return generic_scm.WORKING_COPY_DIR, True
-            return commit.split(" |")[0].strip(), False
-
-        def datetime_for(artifact, is_wc):
-            if is_wc:
-                return generic_scm.working_copy_datetime(repo_path, kicad_project_dir, filename)
-
-            stdout, _stderr = settings.run_cmd(repo_path, ["svn", "log", "-r", artifact])
-            lines = stdout.splitlines()
-            if len(lines) >= 2:
-                parts = lines[1].split("|")
-                if len(parts) >= 3:
-                    fields = parts[2].split(" ")
-                    if len(fields) >= 3:
-                        return fields[1] + " " + fields[2]
-            return ""
-
-        artifact1, is_wc1 = normalise(commit_a)
-        artifact2, is_wc2 = normalise(commit_b)
-
-        return (
-            artifact1,
-            artifact2,
-            datetime_for(artifact1, is_wc1) + " " + datetime_for(artifact2, is_wc2),
-        )
 
     @staticmethod
     def get_artefacts(repo_path, kicad_project_dir, board_filename):

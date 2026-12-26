@@ -1427,22 +1427,28 @@ if __name__ == "__main__":
     include_schematic = context.include_schematic
 
     progress("Fetching revision files...")
+    # Resolve the two selected commits once for every artifact stage. The board
+    # is the history/anchor file when present; schematic-only runs use the
+    # schematic and accept a board filename as a working-copy alias.
+    info_filename = board_filename if include_board else schematic_filename
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        repo_path, kicad_project_dir, info_filename,
+        commit_a, commit_b, page=not include_board,
+    )
+    commit_datetimes = datetime_a + " " + datetime_b
+    output_dir1, output_dir2 = artifact_a, artifact_b
+
     if include_schematic:
-        scm.get_pages(kicad_sch_path, repo_path, kicad_project_dir, schematic_filename, commit_a, commit_b)
+        scm.get_pages(
+            kicad_sch_path, repo_path, kicad_project_dir, schematic_filename,
+            artifact_a, artifact_b, datetime_a, datetime_b,
+        )
 
     if include_board:
-        artifact_a, artifact_b, commit_datetimes = scm.get_boards(
+        scm.get_boards(
             kicad_pcb_path, repo_path, kicad_project_dir, board_filename,
-            commit_a, commit_b,
+            artifact_a, artifact_b, datetime_a, datetime_b,
         )
-        output_dir1 = generic.scm.WORKING_COPY_DIR if artifact_a == board_filename else artifact_a
-        output_dir2 = generic.scm.WORKING_COPY_DIR if artifact_b == board_filename else artifact_b
-    else:
-        artifact_a, artifact_b, commit_datetimes = scm.get_revision_info(
-            repo_path, kicad_project_dir, schematic_filename,
-            commit_a, commit_b, page=True,
-        )
-        output_dir1, output_dir2 = artifact_a, artifact_b
 
     if include_board:
         pcb_to_svg(
