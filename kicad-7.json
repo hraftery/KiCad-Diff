@@ -1,6 +1,6 @@
 {
-  "color": "brightgreen",
+  "color": "red",
   "label": "KiCad 7",
-  "message": "12/12 passed",
+  "message": "4/10 passed",
   "schemaVersion": 1
 }
