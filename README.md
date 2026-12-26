@@ -197,6 +197,11 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 Use this diagram to understand how the various entrypoints discover the dependencies.
 
 ```mermaid
+---
+config:
+  flowchart:
+    curve: basis
+---
 flowchart LR
     subgraph entrypoints["Entrypoints"]
         tests["Tests"]
