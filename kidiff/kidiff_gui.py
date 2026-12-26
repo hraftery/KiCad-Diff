@@ -75,7 +75,7 @@ class commits_dialog(object):
     the caller can decide what to do once the dialog has closed.
     """
 
-    def __init__(self, icon_path=None, repo_path=None, kicad_project_dir=None, board_filename=None, scm_name=None, scm_artifacts=None):
+    def __init__(self, icon_path=None, repo_path=None, kicad_project_dir=None, board_filename=None, scm_name=None, scm_artifacts=None, path_label="Board path"):
 
         dialog = CommitsDialog(None)
 
@@ -85,7 +85,7 @@ class commits_dialog(object):
 
         if kicad_project_dir == ".":
             kicad_project_dir=""
-        dialog.board_path.SetLabel("Board path: " + os.path.join(repo_path, kicad_project_dir, board_filename))
+        dialog.board_path.SetLabel(path_label + ": " + os.path.join(repo_path, kicad_project_dir, board_filename))
         dialog.scm_type.SetLabel("SCM type: " + scm_name)
         
         self.commits_list = dialog.commits_list

@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 import settings
 
 
@@ -134,12 +135,39 @@ class scm:
             json.dump(manifest, handle, indent=2, sort_keys=True)
 
     @staticmethod
+    def local_file_datetime(path):
+        """Return a local file's mtime as 'YYYY-MM-DD HH:MM:SS'."""
+
+        mtime = os.path.getmtime(path)
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(mtime))
+
+    @staticmethod
+    def working_copy_datetime(repo_path, kicad_project_dir, filename):
+        local = os.path.join(repo_path, kicad_project_dir, filename)
+
+        if not os.path.exists(local):
+            local = os.path.join(repo_path, kicad_project_dir)
+
+        return scm.local_file_datetime(local)
+
+    @staticmethod
     def get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b):
         pass
 
     @staticmethod
     def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b):
         pass
+
+    @staticmethod
+    def get_revision_info(repo_path, kicad_project_dir, filename, commit_a, commit_b, page=False):
+        """Normalise commits to revision folder names and their datetimes.
+
+        Returns ``(artifact_a, artifact_b, "date1 time1 date2 time2")`` without
+        extracting files.  Used by schematic-only runs, which have no board
+        file for ``get_boards`` to report the commit datetimes.
+        """
+
+        raise NotImplementedError
 
     @staticmethod
     def get_artefacts(repo_path, board_filename):

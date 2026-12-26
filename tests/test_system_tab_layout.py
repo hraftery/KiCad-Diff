@@ -10,6 +10,8 @@ Playwright.
 See ``tests/conftest.py`` for the shared ``git_repo`` fixture and marks.
 """
 
+import os
+
 import pytest
 
 import system_helpers as helpers
@@ -83,7 +85,7 @@ def test_tabs_wrap_above_the_panel(git_repo, browser_page, tmp_path):
     output_dir = tmp_path / "out"
     port = helpers.free_port()
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
         base = url.rsplit("/web/index.html", 1)[0]
         # The top-sheet schematic page has the twelve schematic tabs.
         page_url = base + "/web/triptych/board.html"

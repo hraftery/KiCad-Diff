@@ -226,3 +226,34 @@ def test_get_pages_extracts_revision_sheets(fossil_project, tmp_path):
     assert not (out / rev1[:6] / "sub" / "deep.kicad_sch").exists()
     assert (out / rev2[:6] / "sub" / "deep.kicad_sch").read_text() == "deep schematic"
     assert not (out / rev2[:6] / "outside.kicad_sch").exists()
+
+
+def test_get_revision_info_is_board_independent(fossil_project, tmp_path):
+    """Schematic-only runs get short-hash folders and datetimes without a board."""
+
+    import settings
+
+    wc, rev1, rev2 = fossil_project
+    previous_output = getattr(settings, "output_dir", None)
+    settings.output_dir = str(tmp_path / "out")
+
+    try:
+        artifact1, artifact2, datetimes = scm.get_revision_info(
+            str(wc), "project", "top.kicad_sch", rev1, rev2
+        )
+    finally:
+        settings.output_dir = previous_output
+
+    assert (artifact1, artifact2) == (rev1[:6], rev2[:6])
+    fields = datetimes.split(" ")
+    assert len(fields) == 4, datetimes
+    assert len(fields[0]) == 10 and fields[0][4] == "-"
+    assert len(fields[1]) == 8 and fields[1][2] == ":"
+
+    artifacts = scm.get_artefacts(str(wc), "project", "top.kicad_sch")
+    rev_entry = next(a for a in artifacts if a.startswith(rev1[:6]))
+    entry_artifact, working_copy_artifact, _datetimes = scm.get_revision_info(
+        str(wc), "project", "top.kicad_sch", rev_entry, "Working copy"
+    )
+    assert entry_artifact == rev1[:6]
+    assert working_copy_artifact == "working_copy"

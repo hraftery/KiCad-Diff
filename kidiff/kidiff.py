@@ -27,6 +27,7 @@ except ImportError:
 
 import board_diff
 import schematic_diff
+import project
 import file_cmp
 import svg_view_box
 import cli_prompt
@@ -74,7 +75,11 @@ Handler = http.server.SimpleHTTPRequestHandler
 
 
 def launch_filepicker():
-    """Show the board picker. Returns (path, dir, filename) or None if cancelled.
+    """Show the project/board/schematic picker.
+
+    Returns (path, dir, filename) or None if cancelled.  The path may be a
+    .kicad_pro, .kicad_pcb or .kicad_sch file; project directories remain
+    available by passing them on the command line.
 
     Must run inside run_with_gui(); it does not create its own wx.App so both
     pickers share one application instance.
@@ -86,10 +91,14 @@ def launch_filepicker():
     # No parent frame: a frame used only to parent the dialog leaves an empty
     # top-level window on macOS after the picker closes.
     openFileDialog = wx.FileDialog(
-            None, message="Select Kicad PCB",
+            None, message="Select Kicad project, board or schematic",
             defaultDir=os.getcwd(),
             defaultFile="",
-            wildcard="Kicad PCB (*.kicad_pcb)|*.kicad_pcb",
+            wildcard=(
+                "KiCad project (*.kicad_pro)|*.kicad_pro|"
+                "KiCad PCB (*.kicad_pcb)|*.kicad_pcb|"
+                "KiCad schematic (*.kicad_sch)|*.kicad_sch"
+            ),
             style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)
 
     # This is the first window the process shows; make sure the app is active
@@ -110,18 +119,47 @@ def launch_filepicker():
     return (kicad_board_path, repo_path, kicad_pcb)
 
 
-def launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts):
+def launch_commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts, path_label="Board path"):
     """Show the commit picker. Returns (commit_a, commit_b) or None if cancelled.
 
     Must run inside run_with_gui(); it does not create its own wx.App.
     """
 
-    dialog = commits_dialog(icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts)
+    dialog = commits_dialog(
+        icon_path, repo_path, kicad_project_dir, board_filename,
+        scm_name, scm_artifacts, path_label=path_label,
+    )
 
     if dialog.cancelled:
         return None
 
     return (dialog.commit_a, dialog.commit_b)
+
+
+def select_candidate_dialog(kind, candidates, project_dir):
+    """Ask the user to choose one of several boards/schematics in a project.
+
+    Runs inside run_with_gui() when dialogs are allowed.  Returns the chosen
+    candidate name, or None when cancelled.
+    """
+
+    if platform.system() == 'Darwin':
+        wx.SystemOptions.SetOption(u"osx.openfiledialog.always-show-types", "1")
+
+    bring_app_to_front()
+    dialog = wx.SingleChoiceDialog(
+        None,
+        "Select the KiCad {} to diff in {}".format(kind, project_dir),
+        "Select KiCad {}".format(kind),
+        list(candidates),
+    )
+
+    try:
+        if dialog.ShowModal() != wx.ID_OK:
+            return None
+        return dialog.GetStringSelection()
+    finally:
+        dialog.Destroy()
 
 
 def get_project_scms(repo_path):
@@ -189,21 +227,25 @@ def progress(message):
     print(message, flush=True)
 
 
-def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b, plot_page_frame, filename_with_ids_only=0):
+def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b, plot_page_frame, filename_with_ids_only=0, output_dir1=None, output_dir2=None):
     """Hands off required .kicad_pcb files to "plotpcb"
     and generate .svg files. Routine is quick so all
     layers are plotted to svg."""
 
     progress("Exporting PCBs...")
 
-    commit_a_hash = generic.scm.WORKING_COPY_DIR
-    commit_b_hash = generic.scm.WORKING_COPY_DIR
+    if output_dir1 is None or output_dir2 is None:
+        commit_a_hash = generic.scm.WORKING_COPY_DIR
+        commit_b_hash = generic.scm.WORKING_COPY_DIR
 
-    if not commit_a == board_filename:
-        commit_a_hash = commit_a.split(" ")[0]
+        if not commit_a == board_filename:
+            commit_a_hash = commit_a.split(" ")[0]
 
-    if not commit_b == board_filename:
-        commit_b_hash = commit_b.split(" ")[0]
+        if not commit_b == board_filename:
+            commit_b_hash = commit_b.split(" ")[0]
+    else:
+        commit_a_hash = output_dir1
+        commit_b_hash = output_dir2
 
     # Output folder
     commit_a_output_path = os.path.join(settings.output_dir, commit_a_hash)
@@ -265,10 +307,8 @@ def pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, com
 
     return commit_a_hash, commit_b_hash
 
-def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b, plot_page_frame, filename_with_ids_only=0):
-    """Hands off required .kicad_pcb files to "plotpcb"
-    and generate .svg files. Routine is quick so all
-    layers are plotted to svg."""
+def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b, plot_page_frame, filename_with_ids_only=0, output_dir1=None, output_dir2=None):
+    """Export the schematic hierarchy to SVG files for both revisions."""
 
     if not settings.sch_plot_prog:
         print("Skipping schematics diff")
@@ -280,14 +320,18 @@ def sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, comm
 
     progress("Exporting SCHs...")
 
-    commit_a_hash = generic.scm.WORKING_COPY_DIR
-    commit_b_hash = generic.scm.WORKING_COPY_DIR
+    if output_dir1 is None or output_dir2 is None:
+        commit_a_hash = generic.scm.WORKING_COPY_DIR
+        commit_b_hash = generic.scm.WORKING_COPY_DIR
 
-    if not commit_a == board_filename:
-        commit_a_hash = commit_a.split(" ")[0]
+        if not commit_a == page_filename:
+            commit_a_hash = commit_a.split(" ")[0]
 
-    if not commit_b == board_filename:
-        commit_b_hash = commit_b.split(" ")[0]
+        if not commit_b == page_filename:
+            commit_b_hash = commit_b.split(" ")[0]
+    else:
+        commit_a_hash = output_dir1
+        commit_b_hash = output_dir2
 
     # Output folder
     commit_a_output_path = os.path.join(settings.output_dir, commit_a_hash)
@@ -409,46 +453,6 @@ def generate_assets(repo_path, kicad_project_dir, board_filename, output_dir1, o
 
     if os.path.exists(web_index):
         os.remove(web_index)
-
-    source_dir1 = os.path.join(settings.output_dir, output_dir1)
-    source_dir2 = os.path.join(settings.output_dir, output_dir2)
-
-    project_name, _ = os.path.splitext(board_filename)
-    svg_files1 = sorted(fnmatch.filter(os.listdir(source_dir1), project_name + '-[0-9][0-9]-*.svg'))
-    svg_files2 = sorted(fnmatch.filter(os.listdir(source_dir2), project_name + '-[0-9][0-9]-*.svg'))
-
-    page_svg = sorted(fnmatch.filter(os.listdir(source_dir1), project_name + '.svg'))
-
-    layers = dict()
-
-    for i, f in enumerate(svg_files1):
-        file_name, _ = os.path.splitext(os.fsdecode(f))
-        project_name, _ = os.path.splitext(board_filename)
-        layer_id = int(file_name.replace(project_name + "-", "")[0:2])
-        layer_name = file_name.replace(project_name + "-", "")[3:]
-
-        layers[layer_id] = (file_name, None)
-
-        try:
-            layer = layers[layer_id]
-            layers[layer_id] = (layer[0], file_name)
-        except:
-            layers[layer_id] = (None, file_name)
-
-    for i, f in enumerate(svg_files2):
-        file_name, _ = os.path.splitext(os.fsdecode(f))
-        project_name, _ = os.path.splitext(board_filename)
-        layer_id = int(file_name.replace(project_name + "-", "")[0:2])
-        layer_name = file_name.replace(project_name + "-", "")[3:]
-
-        try:
-            layer = layers[layer_id]
-            layers[layer_id] = (layer[0], file_name)
-        except:
-            layers[layer_id] = (None, file_name)
-
-
-    layers[-1] = (page_svg, page_svg)
 
     return
 
@@ -588,10 +592,12 @@ def html_class_from_layer_id(layer_id):
     return class_name
 
 
-def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, board2_info, board_filename):
+def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, board2_info, board_filename, graphical_title="Board - Graphical", graphical_hidden=False):
     """Collect the placeholder values used by index_header.html and index_gallery_item.html."""
 
     date1, time1, date2, time2 = commit_datetimes.replace('"', "").split(" ")
+
+    display_filename = board_filename or ""
 
     def label(name, value1, value2):
         return name + equality_marker(value1, value2)
@@ -599,7 +605,10 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
     return {
         "board_title": board1_info.get("title"),
         "board_company": board1_info.get("company"),
-        "board_basename": os.path.splitext(board_filename)[0],
+        "board_basename": os.path.splitext(display_filename)[0],
+        "graphical_section_title": graphical_title,
+        "graphical_row_class": "hidden" if graphical_hidden else "",
+        "metadata_title": "Board - Configuration",
         "version_label": label("Version", output_dir1, output_dir2),
         "date_label": label("Date", date1, date2),
         "time_label": label("Time", time1, time2),
@@ -644,10 +653,14 @@ def equality_marker(value1, value2):
 
 
 def render_index_header(values):
+    values = dict(values)
+    values.setdefault("graphical_section_title", "Board - Graphical")
+    values.setdefault("graphical_row_class", "")
+    values.setdefault("metadata_title", "Board - Configuration")
     return custom_page.index_header.format(**values)
 
 
-def render_page_layout_panel(rows):
+def render_page_layout_panel(rows, title="Board - Configuration"):
     """Return the page-layout table shown to the right of the board summary.
 
     Every field present in either revision is listed so the panel describes
@@ -669,12 +682,20 @@ def render_page_layout_panel(rows):
             )
         )
 
-    return custom_page.index_metadata.format(rows="".join(table_rows))
+    values = {
+        "rows": "".join(table_rows),
+        "metadata_title": title,
+    }
+    return custom_page.index_metadata.format(**values)
 
 
-def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes):
+def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes, schematic_filename=None):
     """Write out HTML using template. Iterate through files in diff directories, generating
     thumbnails and three way view (triptych) page.
+
+    Either ``board_filename`` or ``schematic_filename`` may be None: a
+    board-only run renders only PCB layers, and a schematic-only run renders
+    only schematic sheets without requiring a board file.
 
     Returns True when the generated pages show at least one difference, so the
     caller can decide whether an unchanged diff deserves a webserver.
@@ -685,45 +706,68 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     web_dir = os.path.join(settings.output_dir, settings.web_dir)
     web_index = os.path.join(web_dir, "index.html")
 
-    board1_path = os.path.join(settings.output_dir, output_dir1, board_filename)
-    board2_path = os.path.join(settings.output_dir, output_dir2, board_filename)
+    include_board = bool(board_filename)
+    include_schematic = bool(schematic_filename)
 
     index_html = open(web_index, "w")
 
-    board1_info = getBoardData(board1_path)
-    board2_info = getBoardData(board2_path)
+    if include_board:
+        board1_path = os.path.join(settings.output_dir, output_dir1, board_filename)
+        board2_path = os.path.join(settings.output_dir, output_dir2, board_filename)
 
-    board_title = board1_info.get("title")
+        board1_info = getBoardData(board1_path)
+        board2_info = getBoardData(board2_path)
 
-    page_layout_rows = board_diff.page_layout_rows(board1_path, board2_path)
+        board_title = board1_info.get("title")
 
-    # The stackup is board configuration, not a graphical layer stat, so it
-    # sits with the drawing-sheet metadata rather than in the
-    # "Board - Graphical" block. Each revision lists its layer thicknesses
-    # followed by the overall board thickness, all in microns. Rendering it
-    # as a page-layout row also carries it through live-assets re-renders
-    # with the rest of the configuration.
-    page_layout_rows.insert(
-        0,
-        (
-            "Stackup (\u00b5m)",
-            board_diff.stackup_summary(board1_path, board1_info.get("thickness")),
-            board_diff.stackup_summary(board2_path, board2_info.get("thickness")),
-        ),
-    )
+        page_layout_rows = board_diff.page_layout_rows(board1_path, board2_path)
 
-    index_values = index_page_values(
-        output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
-        board_filename,
-    )
-    index_values["metadata"] = render_page_layout_panel(page_layout_rows)
+        # The stackup is board configuration, not a graphical layer stat, so it
+        # sits with the drawing-sheet metadata rather than in the
+        # "Board - Graphical" block. Each revision lists its layer thicknesses
+        # followed by the overall board thickness, all in microns. Rendering it
+        # as a page-layout row also carries it through live-assets re-renders
+        # with the rest of the configuration.
+        page_layout_rows.insert(
+            0,
+            (
+                "Stackup (\u00b5m)",
+                board_diff.stackup_summary(board1_path, board1_info.get("thickness")),
+                board_diff.stackup_summary(board2_path, board2_info.get("thickness")),
+            ),
+        )
 
-    # "No differences" is about what the generated pages show: every tile and
-    # every configuration value is unchanged. The webserver prompt uses this
-    # to avoid serving an empty diff by default.
-    differences_found = any(
-        value1 != value2 for _label, value1, value2 in page_layout_rows
-    )
+        index_values = index_page_values(
+            output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
+            board_filename,
+        )
+        index_values["metadata"] = render_page_layout_panel(page_layout_rows)
+        metadata_title = "Board - Configuration"
+
+        # "No differences" is about what the generated pages show: every tile and
+        # every configuration value is unchanged. The webserver prompt uses this
+        # to avoid serving an empty diff by default.
+        differences_found = any(
+            value1 != value2 for _label, value1, value2 in page_layout_rows
+        )
+    else:
+        board_title = os.path.splitext(schematic_filename)[0] if include_schematic else ""
+        board1_info = {
+            "title": "", "rev": "", "company": "", "date": "", "page": "",
+            "thickness": 0, "drawings": 0, "tracks": 0, "zones": 0,
+            "modules": 0, "nets": 0,
+        }
+        board2_info = dict(board1_info)
+        page_layout_rows = []
+        index_values = index_page_values(
+            output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
+            schematic_filename,
+            graphical_title="Schematic - Graphical",
+            graphical_hidden=True,
+        )
+        index_values["metadata"] = ""
+        metadata_title = None
+        differences_found = False
 
     index_html.write(render_index_header(index_values))
 
@@ -732,6 +776,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     live_page_data = {
         "index": index_values,
         "page_layout_rows": page_layout_rows,
+        "metadata_title": metadata_title,
         "gallery_items": [],
         "triptych": {},
     }
@@ -742,36 +787,40 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     if not os.path.exists(triptych_dir):
         os.makedirs(triptych_dir)
 
-    board1_path = os.path.join(output_dir1, board_filename)
-    board2_path = os.path.join(output_dir2, board_filename)
-    diff_path   = os.path.join(settings.output_dir, "diff.txt")
+    if include_board:
+        board_rel1 = os.path.join(output_dir1, board_filename)
+        board_rel2 = os.path.join(output_dir2, board_filename)
+        diff_path = os.path.join(settings.output_dir, "diff.txt")
 
-    board1_items, board_layer_names = board_diff.parse_board_items(
-        os.path.join(settings.output_dir, board1_path)
-    )
-    board2_items, _ = board_diff.parse_board_items(
-        os.path.join(settings.output_dir, board2_path)
-    )
+        board1_items, board_layer_names = board_diff.parse_board_items(
+            os.path.join(settings.output_dir, board_rel1)
+        )
+        board2_items, _ = board_diff.parse_board_items(
+            os.path.join(settings.output_dir, board_rel2)
+        )
 
-    stdout, stderr = settings.run_cmd(settings.output_dir, [settings.diffProg, board2_path, board1_path])
+        stdout, stderr = settings.run_cmd(settings.output_dir, [settings.diffProg, board_rel2, board_rel1])
 
-    with open(diff_path, "a") as fout:
-        fout.write(stdout)
+        with open(diff_path, "a") as fout:
+            fout.write(stdout)
+    else:
+        board1_items, board2_items, board_layer_names = [], [], {}
 
-    project_name, _ = os.path.splitext(board_filename)
-    page_filename = board_filename.replace(".kicad_pcb", ".kicad_sch")
+    board_stem = os.path.splitext(board_filename)[0] if include_board else ""
+    schematic_stem = os.path.splitext(schematic_filename)[0] if include_schematic else ""
+    page_filename = schematic_filename
 
     # sch
     svg_path_schs = []
-    if os.path.exists(os.path.join(source_dir, "sch")):
-        svg_schs = sorted(fnmatch.filter(os.listdir(os.path.join(source_dir, "sch")), project_name + '.svg'))
-        svg_schs_extra = sorted(fnmatch.filter(os.listdir(os.path.join(source_dir, "sch")), project_name + '-*.svg'))
+    if include_schematic and os.path.exists(os.path.join(source_dir, "sch")):
+        svg_schs = sorted(fnmatch.filter(os.listdir(os.path.join(source_dir, "sch")), schematic_stem + '.svg'))
+        svg_schs_extra = sorted(fnmatch.filter(os.listdir(os.path.join(source_dir, "sch")), schematic_stem + '-*.svg'))
         svg_path_schs = [os.path.join("sch", svg_file) for svg_file in svg_schs + svg_schs_extra]
 
     # pcbs
     svg_path_pcbs = []
-    if os.path.exists(os.path.join(source_dir, "pcb")):
-        svg_pcbs = sorted(fnmatch.filter(os.listdir(os.path.join(source_dir, "pcb")), project_name + '-[0-9][0-9]-*.svg'))
+    if include_board and os.path.exists(os.path.join(source_dir, "pcb")):
+        svg_pcbs = sorted(fnmatch.filter(os.listdir(os.path.join(source_dir, "pcb")), board_stem + '-[0-9][0-9]-*.svg'))
         svg_path_pcbs = [os.path.join("pcb", svg_file) for svg_file in svg_pcbs]
 
     svg_files = svg_path_schs + svg_path_pcbs
@@ -784,25 +833,25 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     for i, f in enumerate(svg_path_files):
 
         file_name, _ = os.path.splitext(os.fsdecode(os.path.basename(f)))
+        is_pcb = f.startswith("pcb/")
 
-        try:
-            layer_id = int(file_name.replace(project_name + "-", "")[0:2])
-        except:
-            layer_id = -1
-
-        if layer_id >= 0:
-            layer_name = file_name.replace(project_name + "-", "")[3:]
+        if is_pcb:
+            try:
+                layer_id = int(file_name.replace(board_stem + "-", "")[0:2])
+            except (ValueError, IndexError):
+                layer_id = -1
+            layer_name = file_name.replace(board_stem + "-", "")[3:]
             layer_name_orig = layer_name.replace("_", ".")  # not sure this is good and works all the time
         else:
             page_id = page_id -1
             layer_id = page_id
-            layer_name = file_name.replace('board-', '')
+            layer_name = file_name.replace(schematic_stem + "-", "")
             layer_name_orig = "Schematic"
 
         triptych_html = file_name + ".html"
         triptych_html_path = os.path.join(triptych_dir, triptych_html)
 
-        if layer_id >= 0:
+        if is_pcb and layer_id >= 0:
             # The whole .kicad_pcb can change (title block, setup, another
             # layer) without changing this layer, so the caption follows this
             # layer's parsed diff rather than the board file bytes.
@@ -863,7 +912,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
                 "board_title": board_title,
             }
 
-            if layer_id >= 0:
+            if is_pcb and layer_id >= 0:
                 processed = diff_html
             else:
                 sch_items1 = schematic_diff.parse_schematic_items(sch_path1) if sch_path1 else []
@@ -912,9 +961,13 @@ def render_live_index():
         return None
 
     values = dict(live_pages["index"])
-    values["metadata"] = render_page_layout_panel(
-        live_pages.get("page_layout_rows", [])
-    )
+    metadata_title = live_pages.get("metadata_title", "Board - Configuration")
+    if metadata_title is None:
+        values["metadata"] = ""
+    else:
+        values["metadata"] = render_page_layout_panel(
+            live_pages.get("page_layout_rows", []), title=metadata_title
+        )
 
     parts = [render_index_header(values)]
 
@@ -1082,7 +1135,7 @@ def options_summary(args):
 
 
 def parse_cli_args():
-    parser = argparse.ArgumentParser(description="Kicad PCB visual diffs.")
+    parser = argparse.ArgumentParser(description="KiCad project visual diffs.")
     parser.add_argument(
         "-V",
         "--version",
@@ -1105,7 +1158,8 @@ def parse_cli_args():
         "-v", "--verbose", action="count", default=0, help="Increase verbosity (-vvv)"
     )
     parser.add_argument(
-        "kicad_pcb", metavar="PCB_PATH", nargs="?", help="Kicad PCB path"
+        "kicad_pcb", metavar="TARGET", nargs="?",
+        help="KiCad project directory, .kicad_pro, .kicad_pcb or .kicad_sch path",
     )
     parser.add_argument(
         "-o", "--output-dir", type=str, default=".kidiff", help="Set output directory. Default is '.kidiff'.")
@@ -1150,18 +1204,18 @@ def parse_cli_args():
     return args
 
 
-def collect_inputs(args, icon_path):
-    """Resolve the board path, the SCM and the two commits to compare.
+def collect_inputs(args, icon_path, allow_prompt=False):
+    """Resolve the project target, the SCM and the two commits to compare.
 
     This is the part of the run that can need dialogs, so it is expected to be
-    called from run_with_gui() whenever the file picker or the commit picker is
-    required. It never calls exit(): problems and cancellations are reported
-    through the returned dict so the caller can handle them once the dialogs
-    have closed.
+    called from run_with_gui() whenever the file picker, project choice or
+    commit picker is required. It never calls exit(): problems and
+    cancellations are reported through the returned dict so the caller can
+    handle them once the dialogs have closed.
 
     Returns a dict. ``error`` holds a message to print; ``list_only`` marks the
     ``-l`` early exit; ``cancelled`` is ``"board"`` or ``"commits"`` when a
-    dialog was dismissed. Otherwise the resolved board/SCM/commit values are
+    dialog was dismissed. Otherwise the resolved context/SCM/commit values are
     present.
     """
 
@@ -1169,20 +1223,17 @@ def collect_inputs(args, icon_path):
         picked = launch_filepicker()
         if picked is None:
             return {"cancelled": "board"}
-        kicad_pcb_path, kicad_project_path, board_filename = picked
+        target = picked[0] if isinstance(picked, tuple) else picked
     else:
-        kicad_pcb_path = os.path.realpath(args.kicad_pcb)
-        kicad_project_path = os.path.dirname(kicad_pcb_path)
-        board_filename = os.path.basename(os.path.realpath(args.kicad_pcb))
+        target = args.kicad_pcb
 
-        if not os.path.exists(args.kicad_pcb):
-            return {"error": "Kicad file {} does not exit".format(args.kicad_pcb)}
+    choose = select_candidate_dialog if allow_prompt else None
+    try:
+        context = project.resolve_target(target, choose=choose)
+    except project.ProjectError as error:
+        return {"error": str(error)}
 
-        _, extension = os.path.splitext(args.kicad_pcb)
-        if extension != ".kicad_pcb":
-            return {
-                "error": "The file {} seems not to be a Kicad PCB".format(args.kicad_pcb)
-            }
+    kicad_project_path = context.project_dir
 
     if args.scm:
         # An explicit SCM needs no detection, and detection itself runs SCM
@@ -1218,8 +1269,7 @@ def collect_inputs(args, icon_path):
     )
 
     if args.output_dir == ".kidiff":
-        kicad_pcb_dir = os.path.dirname(kicad_pcb_path)
-        settings.output_dir = os.path.join(kicad_pcb_dir, args.output_dir)
+        settings.output_dir = context.default_output_dir
     else:
         settings.output_dir = os.path.realpath(args.output_dir)
 
@@ -1231,17 +1281,26 @@ def collect_inputs(args, icon_path):
 
     print("")
     print("      SCM Selected:", scm_name, avaialble_scms)
-    print("  Kicad Board Path:", kicad_pcb_path)
-    print("Kicad Project Path:", kicad_project_path)
+    if context.board_path:
+        print("  Kicad Board Path:", context.board_path)
+    if context.schematic_path:
+        print("Kicad Schematic Path:", context.schematic_path)
+    print("Kicad Project Path:", context.project_dir)
     print("   Repository Path:", repo_path)
     if settings.verbose > 0:
         print(" Kicad Project Dir:", kicad_project_dir)
-        print("   Board File Name:", board_filename)
+        if context.board_filename:
+            print("   Board File Name:", context.board_filename)
+        if context.schematic_filename:
+            print(" Schematic File Name:", context.schematic_filename)
+        print("             Scope:", context.scope)
     print("        Output Dir:", settings.output_dir)
 
     options = options_summary(args)
     if options:
         print("           Options:", ", ".join(options))
+
+    history_filename = context.history_filename
 
     # The commit list is only needed to print it or to pick from it. With both
     # hashes on the command line, skip the SCM query so an offline run can use
@@ -1256,7 +1315,7 @@ def collect_inputs(args, icon_path):
     if needs_artifacts:
         if not args.list_commits:
             progress("Reading commit history...")
-        scm_artifacts = scm.get_artefacts(repo_path, kicad_project_dir, board_filename)
+        scm_artifacts = scm.get_artefacts(repo_path, kicad_project_dir, history_filename)
 
     if args.list_commits or (args.verbose >= 1 and scm_artifacts):
         print("")
@@ -1270,8 +1329,10 @@ def collect_inputs(args, icon_path):
 
     if args.a is None or args.b is None:
         print("Displaying commit selection dialog. Awaiting your selection...")
+        path_label = "Board path" if context.board_filename else "Schematic path"
         chosen = launch_commits_dialog(
-            icon_path, repo_path, kicad_project_dir, board_filename, scm_name, scm_artifacts
+            icon_path, repo_path, kicad_project_dir, history_filename,
+            scm_name, scm_artifacts, path_label=path_label,
         )
 
         if chosen is None or not chosen[0] or not chosen[1]:
@@ -1290,8 +1351,11 @@ def collect_inputs(args, icon_path):
     print("Commit B (right):", commit_b)
 
     return {
-        "kicad_pcb_path": kicad_pcb_path,
-        "board_filename": board_filename,
+        "context": context,
+        "kicad_pcb_path": context.board_path,
+        "board_filename": context.board_filename,
+        "kicad_sch_path": context.schematic_path,
+        "schematic_filename": context.schematic_filename,
         "scm": scm,
         "repo_path": repo_path,
         "kicad_project_dir": kicad_project_dir,
@@ -1330,9 +1394,9 @@ if __name__ == "__main__":
     )
 
     if needs_gui:
-        inputs = run_with_gui(lambda: collect_inputs(args, icon_path))
+        inputs = run_with_gui(lambda: collect_inputs(args, icon_path, allow_prompt=True))
     else:
-        inputs = collect_inputs(args, icon_path)
+        inputs = collect_inputs(args, icon_path, allow_prompt=False)
 
     if inputs.get("error"):
         print(inputs["error"])
@@ -1348,27 +1412,58 @@ if __name__ == "__main__":
             print("\nCommit pair not selected. Exiting.")
         exit(1)
 
-    kicad_pcb_path = inputs["kicad_pcb_path"]
-    board_filename = inputs["board_filename"]
+    context = inputs["context"]
+    kicad_pcb_path = context.board_path
+    board_filename = context.board_filename
+    kicad_sch_path = context.schematic_path
+    schematic_filename = context.schematic_filename
     scm = inputs["scm"]
     repo_path = inputs["repo_path"]
     kicad_project_dir = inputs["kicad_project_dir"]
     commit_a = inputs["commit_a"]
     commit_b = inputs["commit_b"]
 
-    page_filename = board_filename.replace(".kicad_pcb", ".kicad_sch")
-    kicad_sch_path = kicad_pcb_path.replace(".kicad_pcb", ".kicad_sch")
+    include_board = context.include_board
+    include_schematic = context.include_schematic
 
     progress("Fetching revision files...")
-    scm.get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b)
-    commit_a, commit_b, commit_datetimes = scm.get_boards(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b)
+    if include_schematic:
+        scm.get_pages(kicad_sch_path, repo_path, kicad_project_dir, schematic_filename, commit_a, commit_b)
 
-    output_dir1, output_dir2 = pcb_to_svg(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, commit_a, commit_b, args.frame, args.numbers)
-    sch_to_svg(kicad_sch_path, repo_path, kicad_project_dir, page_filename, commit_a, commit_b, args.frame, args.numbers)
+    if include_board:
+        artifact_a, artifact_b, commit_datetimes = scm.get_boards(
+            kicad_pcb_path, repo_path, kicad_project_dir, board_filename,
+            commit_a, commit_b,
+        )
+        output_dir1 = generic.scm.WORKING_COPY_DIR if artifact_a == board_filename else artifact_a
+        output_dir2 = generic.scm.WORKING_COPY_DIR if artifact_b == board_filename else artifact_b
+    else:
+        artifact_a, artifact_b, commit_datetimes = scm.get_revision_info(
+            repo_path, kicad_project_dir, schematic_filename,
+            commit_a, commit_b, page=True,
+        )
+        output_dir1, output_dir2 = artifact_a, artifact_b
+
+    if include_board:
+        pcb_to_svg(
+            kicad_pcb_path, repo_path, kicad_project_dir, board_filename,
+            commit_a, commit_b, args.frame, args.numbers,
+            output_dir1=output_dir1, output_dir2=output_dir2,
+        )
+    if include_schematic:
+        sch_to_svg(
+            kicad_sch_path, repo_path, kicad_project_dir, schematic_filename,
+            commit_a, commit_b, args.frame, args.numbers,
+            output_dir1=output_dir1, output_dir2=output_dir2,
+        )
 
     generate_assets(repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2)
 
-    differences_found = assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes)
+    differences_found = assemble_html(
+        kicad_pcb_path, repo_path, kicad_project_dir, board_filename,
+        output_dir1, output_dir2, commit_datetimes,
+        schematic_filename=schematic_filename,
+    )
 
     if not args.webserver_disable:
         start_server = differences_found or cli_prompt.ask_yes_no(

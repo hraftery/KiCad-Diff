@@ -218,3 +218,28 @@ def test_get_boards_carries_on_when_two_revisions_are_identical(tmp_path):
     artifact1, artifact2, _datetimes = result
     assert artifact1 == artifact2 == rev
     assert (out / rev / "board.kicad_pcb").is_file()
+
+
+def test_get_revision_info_is_board_independent(git_project):
+    """Schematic-only runs get commit folders and datetimes without a board."""
+
+    repo, rev1, rev2 = git_project
+
+    artifact1, artifact2, datetimes = scm.get_revision_info(
+        str(repo), "project", "top.kicad_sch", rev1, "Working copy", page=True
+    )
+
+    assert artifact1 == rev1
+    assert artifact2 == "working_copy"
+    fields = datetimes.split(" ")
+    assert len(fields) == 4, datetimes
+    assert len(fields[0]) == 10 and fields[0][4] == "-"
+    assert len(fields[1]) == 8 and fields[1][2] == ":"
+
+    artifacts = scm.get_artefacts(str(repo), "project", "top.kicad_sch")
+    rev_entry = next(a for a in artifacts if a.startswith(rev1[:7]))
+    entry_artifact, working_copy, _datetimes = scm.get_revision_info(
+        str(repo), "project", "top.kicad_sch", rev_entry, rev2
+    )
+    assert entry_artifact == rev_entry.split(" ")[0]
+    assert working_copy == rev2

@@ -294,6 +294,44 @@ class scm(generic_scm):
             )
 
     @staticmethod
+    def get_revision_info(repo_path, kicad_project_dir, filename, commit_a, commit_b, page=False):
+        """Normalise Fossil artifacts to revision folders and return datetimes."""
+
+        def normalise(commit):
+            is_wc = (
+                scm.is_working_copy_page(commit, filename)
+                if page
+                else scm.is_working_copy(commit, filename)
+            )
+            if is_wc:
+                return generic_scm.WORKING_COPY_DIR, True
+            return commit.split(" ")[0][:6], False
+
+        def datetime_for(artifact, is_wc):
+            if is_wc:
+                return generic_scm.working_copy_datetime(repo_path, kicad_project_dir, filename)
+
+            stdout, _stderr = settings.run_cmd(repo_path, ["fossil", "info", artifact])
+            import re
+            match = re.search(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})", stdout)
+            if match:
+                return match.group(1) + " " + match.group(2)
+            try:
+                fields = stdout.strip().split(" ")
+                return fields[10] + " " + fields[11]
+            except IndexError:
+                return ""
+
+        artifact1, is_wc1 = normalise(commit_a)
+        artifact2, is_wc2 = normalise(commit_b)
+
+        return (
+            artifact1,
+            artifact2,
+            datetime_for(artifact1, is_wc1) + " " + datetime_for(artifact2, is_wc2),
+        )
+
+    @staticmethod
     def get_artefacts(repo_path, kicad_project_dir, board_filename):
         """Returns list of artifacts from a directory"""
 

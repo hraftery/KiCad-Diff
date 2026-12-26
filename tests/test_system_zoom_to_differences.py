@@ -247,7 +247,7 @@ def test_diff_bbox_is_embedded_in_schematic_page(git_repo, tmp_path):
     output_dir = tmp_path / "out"
     port = helpers.free_port()
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(output_dir), port, KICAD_CLI):
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI):
         path = os.path.join(str(output_dir), "web", "triptych", "board.html")
         assert os.path.exists(path), "no top schematic triptych page generated"
         with open(path, encoding="utf-8") as handle:
@@ -338,7 +338,7 @@ def test_zoom_to_differences_falls_back_on_schematic_page(git_repo, zoom_page, p
     output_dir = tmp_path / "out"
     port = helpers.free_port()
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
         zoom_page.goto(url)
         zoom_page.wait_for_load_state("load")
 

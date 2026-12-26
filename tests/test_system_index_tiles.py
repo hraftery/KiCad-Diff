@@ -157,7 +157,7 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
     output_dir = tmp_path / "out"
     port = helpers.free_port()
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
         browser_page.goto(url)
         browser_page.wait_for_load_state("load")
 

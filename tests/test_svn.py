@@ -198,3 +198,27 @@ def test_get_artefacts_reports_failed_svn_log(svn_project, capsys):
     assert "Could not read the SVN log" in captured.out
     # The svn error itself is visible without verbose mode.
     assert "svn:" in captured.err
+
+
+def test_get_revision_info_is_board_independent(svn_project):
+    """Schematic-only runs get revisions and datetimes without a board."""
+
+    working_copy, _repo = svn_project
+
+    artifact1, artifact2, datetimes = scm.get_revision_info(
+        str(working_copy), "project", "top.kicad_sch", "1", "2"
+    )
+
+    assert (artifact1, artifact2) == ("1", "2")
+    fields = datetimes.split(" ")
+    assert len(fields) == 4, datetimes
+    assert len(fields[0]) == 10 and fields[0][4] == "-"
+    assert len(fields[1]) == 8 and fields[1][2] == ":"
+
+    artifacts = scm.get_artefacts(str(working_copy), "project", "top.kicad_sch")
+    rev_entry = next(a for a in artifacts if a.startswith("1 |"))
+    entry_artifact, working_copy_artifact, _datetimes = scm.get_revision_info(
+        str(working_copy), "project", "top.kicad_sch", rev_entry, artifacts[0]
+    )
+    assert entry_artifact == "1"
+    assert working_copy_artifact == "working_copy"

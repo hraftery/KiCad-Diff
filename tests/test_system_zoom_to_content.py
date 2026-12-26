@@ -250,7 +250,7 @@ def test_svg_view_flags_are_written(git_repo, tmp_path):
 
     cropped_out = tmp_path / "out-cropped"
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(cropped_out), helpers.free_port(), KICAD_CLI):
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(cropped_out), helpers.free_port(), KICAD_CLI):
         pcb_svgs = glob.glob(os.path.join(str(cropped_out), rev1, "pcb", "board-*.svg"))
         sch_svgs = glob.glob(os.path.join(str(cropped_out), rev1, "sch", "board*.svg"))
 

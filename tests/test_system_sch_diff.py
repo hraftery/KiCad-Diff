@@ -62,7 +62,7 @@ def test_schematic_pages_show_their_own_changes(git_repo, tmp_path):
     output_dir = tmp_path / "out"
     port = helpers.free_port()
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(output_dir), port, KICAD_CLI):
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI):
         top_tabs = triptych_tabs(read_page(output_dir, "board.html"))
         sub_tabs = triptych_tabs(read_page(output_dir, "board-sub.html"))
 
@@ -134,7 +134,7 @@ def test_unresolvable_sheet_page_warns_instead_of_emptying_silently(git_repo_mis
     output_dir = tmp_path / "out"
     port = helpers.free_port()
 
-    with helpers.run_kidiff(repo, board_relpath, rev1, rev2, str(output_dir), port, KICAD_CLI):
+    with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI):
         sub_html = read_page(output_dir, "board-sub.html")
         top_html = read_page(output_dir, "board.html")
 

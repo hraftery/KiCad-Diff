@@ -343,3 +343,7 @@ th, td {
     font: bold 12px arial, sans-serif;
     text-align: center;
 }
+
+.hidden {
+    display: none;
+}
