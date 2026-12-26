@@ -197,11 +197,6 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 Use this diagram to understand how the various entrypoints discover the dependencies.
 
 ```mermaid
----
-config:
-  flowchart:
-    curve: basis
----
 flowchart LR
     subgraph entrypoints["Entrypoints"]
         tests["Tests"]
@@ -221,6 +216,7 @@ flowchart LR
         python["Python"]
         pcbnew["pcbnew"]
         kicad_cli["kicad-cli"]
+        find_kicad_cli2["tool_paths<br/>find_kicad_cli()<br/>(drawn again for clarity)"]
     end
 
     tests --> find_kicad_python --> python
@@ -232,12 +228,14 @@ flowchart LR
     plugin --> build_kidiff_env
 
     python --> pcbnew
-    python -->|"launch"| find_kicad_cli
+    python -->|"launch"| find_kicad_cli2
     build_kidiff_env -->|"get path only"| find_kicad_cli
     find_kicad_cli --> kicad_cli
+    find_kicad_cli2 --> kicad_cli
 ```
 
 Note:
+- how Mermaid diagrams are rendered on GitHub are hard to predict. At the moment this looks like garbage, hence the "drawn again" hack to try to retain some sort of clarity.
 - a key goal is to launch KiCad's Python. From there `pcbnew` and the rest of KiCad-Diff can be run.
 - the wrappers repeat the `find_kicad_python` in a shell lookup because they run without a Python dependency.
 - `build_kidiff_env()` prepares the child process environment, and uses `find_kicad_cli()` just to add `kicad_cli` to the PATH. Python uses `find_kicad_cli()` to actually launch `kicad_cli`.
