@@ -24,7 +24,7 @@ zoomed to include only the section that is different. This makes subtle differen
 ### Dependencies
 
 - KiCad 7 or later
-  - Python 3
+  - Python 3.7 or later
   - `pcbnew` (the KiCad Python library)
   - `wxPython` (for the revision picker ui)
 - A version control tool like Git, Fossil or Subversion.
@@ -32,7 +32,7 @@ zoomed to include only the section that is different. This makes subtle differen
 #### Installing Python dependencies
 
 By default, a KiCad install includes the Python, `pcbnew` and `wxPython` dependencies, so there is
-nothing more to be done.
+nothing more to be done. Technically KiCad [supports Python 3.6](https://gitlab.com/kicad/code/kicad/-/blob/1ed62b5336bb1915348f6e3bf1c2b564a0921b46/CMakeLists.txt#L984), but is typically [bundled with Python 3.8](https://gitlab.com/kicad/packaging/kicad-mac-builder/-/blob/702eca9a25419af83278914433dc77931c1d40da/kicad-mac-builder/CMakeLists.txt#L46) or later. This project uses features (eg. `subprocess` and `dataclasses`) that require at least Python 3.7.
 
 If your KiCad build doesn't include `wxPython`, the following will install it in your system wide
 Python install:
