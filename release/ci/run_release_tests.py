@@ -342,10 +342,14 @@ def kidiff_environment(repo_root):
 def run_kidiff(repo_root, python, fixture, seeded, scm, revision_a, revision_b,
                output_dir, log_path, timeout):
     board_path = os.path.join(seeded["repo"], fixture["project"]["board"])
+    # Pass the project directory, not the board file: an explicit .kicad_pcb
+    # path means board-only scope, while these fixtures verify schematic output
+    # too.
+    project_dir = os.path.dirname(board_path)
     cmd = [
         python,
         os.path.join(repo_root, "kidiff", "kidiff.py"),
-        board_path,
+        project_dir,
         "-a", revision_a,
         "-b", revision_b,
         "-s", scm,

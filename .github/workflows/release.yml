@@ -5,7 +5,10 @@
 # on manual dispatch. It runs the release-check.yml helper once per supported
 # KiCad major version, which runs the fixture tests and publishes its own
 # badges/kicad-<major>.json document to the badges branch for later use by
-# the release.
+# the release. KiCad 7 and 8 use an Ubuntu 20.04 container (Python 3.8),
+# KiCad 9 uses an Ubuntu 22.04 container (Python 3.10), and KiCad 10 uses an
+# Ubuntu 24.04 container (Python 3.12), matching the Python ABI of the KiCad
+# and wxPython packages for each release.
 #
 # See release-check.yml header for details.
 
@@ -39,9 +42,18 @@ jobs:
       # one fails.
       fail-fast: false
       matrix:
-        kicad_major: [7, 8, 9, 10]
+        include:
+          - kicad_major: 7
+            ubuntu_version: "20.04"
+          - kicad_major: 8
+            ubuntu_version: "20.04"
+          - kicad_major: 9
+            ubuntu_version: "22.04"
+          - kicad_major: 10
+            ubuntu_version: "24.04"
     uses: ./.github/workflows/release-check.yml
     with:
       kicad_major: ${{ matrix.kicad_major }}
+      ubuntu_version: ${{ matrix.ubuntu_version }}
       fixtures_ref: ${{ inputs.fixtures_ref || 'main' }}
     secrets: inherit

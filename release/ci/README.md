@@ -10,14 +10,20 @@ badge document.
 It runs on pushes to `master` (except pushes that only touch non-executable
 stuff) and on manual dispatch.
 
-The jobs run on GitHub-hosted `ubuntu-24.04` runners. Ubuntu 24.04 is pinned
-rather than using `ubuntu-latest` because the KiCad 7/8 PPAs do not publish
-packages for newer Ubuntu series.
+The jobs run on GitHub-hosted `ubuntu-24.04` runners inside Docker containers
+matching the Ubuntu series supported by each KiCad release:
+
+- KiCad 7 and 8 run on `ubuntu:20.04` with system Python 3.8.
+- KiCad 9 runs on `ubuntu:22.04` with system Python 3.10.
+- KiCad 10 runs on `ubuntu:24.04` with system Python 3.12.
+
+Using the matching Ubuntu container keeps `/usr/bin/python3` aligned with the
+Python ABI of each release's KiCad `pcbnew` and wxPython packages. The host
+runner only provides Docker; the tests execute inside the container.
 
 Each job installs the matching KiCad major version, `python3-wxgtk4.0`, and the
 SCM tools (`git`, `svn`/`svnadmin`, `fossil`) before running the fixtures.
-KiCad 7 comes from Ubuntu 24.04's universe repository; KiCad 8, 9 and 10 come
-from the official KiCad release PPAs.
+Every supported KiCad release comes from its official KiCad release PPA.
 
 The workflow also needs access to the private fixtures repository through the
 `FIXTURES_TOKEN` repository secret (a personal access token with read access

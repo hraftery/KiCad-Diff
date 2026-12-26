@@ -1,11 +1,14 @@
 # Reusable release smoke-test job for one KiCad major version.
 #
-# Called by release.yml's kicad_major matrix so each supported KiCad version
-# runs independently and publishes its own badge. See release/ci/README.md.
+# Called by release.yml's matrix so each supported KiCad version runs
+# independently and publishes its own badge. See release/ci/README.md.
 #
-# Each job runs on a GitHub-hosted Ubuntu 24.04 runner. Ubuntu 24.04 is used
-# instead of ubuntu-latest because the KiCad 7/8 PPAs only publish packages
-# for Ubuntu series up to noble (24.04).
+# Each job runs on a GitHub-hosted Ubuntu 24.04 runner inside a Docker
+# container matching the Ubuntu series supported by that KiCad release:
+# KiCad 7/8 use Ubuntu 20.04 (Python 3.8), KiCad 9 uses Ubuntu 22.04
+# (Python 3.10), and KiCad 10 uses Ubuntu 24.04 (Python 3.12). The container
+# supplies the system Python that the KiCad PPA built pcbnew and wxPython
+# against.
 #
 # The job installs the matching KiCad major version, wxPython and the SCM
 # tools (git, Subversion, fossil) before running the fixture matrix, then
@@ -24,6 +27,10 @@ on:
         description: "KiCad major version to install and test"
         required: true
         type: number
+      ubuntu_version:
+        description: "Ubuntu version for the job container (20.04 for KiCad 7/8, 22.04 for KiCad 9, 24.04 for KiCad 10)"
+        required: true
+        type: string
       fixtures_ref:
         description: "KiCad-Diff_Fixtures branch, tag or commit"
         required: false
@@ -40,16 +47,32 @@ permissions:
 
 jobs:
   release-check:
-    name: KiCad ${{ inputs.kicad_major }} release check
+    name: KiCad ${{ inputs.kicad_major }} release check (Ubuntu ${{ inputs.ubuntu_version }})
     runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:${{ inputs.ubuntu_version }}
     timeout-minutes: 60
     env:
-      # KiCad PPA packages place pcbnew under /usr/lib/kicad; the Ubuntu
-      # universe package for KiCad 7 uses the normal system dist-packages.
-      PYTHONPATH: /usr/lib/kicad/lib/python3/dist-packages:/usr/lib/kicad/local/lib/python3.10/dist-packages:/usr/lib/kicad/local/lib/python3.11/dist-packages:/usr/lib/kicad/local/lib/python3.12/dist-packages
+      DEBIAN_FRONTEND: noninteractive
+      # KiCad PPA packages place pcbnew under /usr/lib/kicad.
+      PYTHONPATH: /usr/lib/kicad/lib/python3/dist-packages:/usr/lib/kicad/lib/python3.8/dist-packages:/usr/lib/kicad/lib/python3.10/dist-packages:/usr/lib/kicad/lib/python3.12/dist-packages:/usr/lib/kicad/local/lib/python3.8/dist-packages:/usr/lib/kicad/local/lib/python3.10/dist-packages:/usr/lib/kicad/local/lib/python3.12/dist-packages
       LD_LIBRARY_PATH: /usr/lib/kicad/lib/x86_64-linux-gnu:/usr/lib/kicad/lib/
 
     steps:
+      # The base Ubuntu images have git, add-apt-repository, and its key
+      # helpers absent, and container steps run as root (no sudo).
+      - name: Prepare Ubuntu ${{ inputs.ubuntu_version }} container
+        run: |
+          set -euo pipefail
+          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
+          apt-get "${APT_OPTS[@]}" update
+          apt-get "${APT_OPTS[@]}" install --yes --no-install-recommends \
+            ca-certificates \
+            dirmngr \
+            git \
+            gnupg \
+            software-properties-common
+
       - name: Check out KiCad-Diff
         uses: actions/checkout@v7
 
@@ -67,15 +90,15 @@ jobs:
           set -euo pipefail
           APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
 
-          # KiCad 7 is packaged in Ubuntu 24.04's universe repository.
-          # KiCad 8, 9 and 10 come from their official release PPAs.
-          if [ "${{ inputs.kicad_major }}" != "7" ]; then
-            sudo add-apt-repository --yes --no-update \
-              "ppa:kicad/kicad-${{ inputs.kicad_major }}.0-releases"
-          fi
+          # All supported KiCad releases come from their official release
+          # PPAs; Ubuntu 20.04, 22.04 and 24.04 universe do not carry all
+          # supported KiCad versions.
+          add-apt-repository --yes --no-update universe
+          add-apt-repository --yes --no-update \
+            "ppa:kicad/kicad-${{ inputs.kicad_major }}.0-releases"
 
-          sudo apt-get "${APT_OPTS[@]}" update
-          sudo apt-get "${APT_OPTS[@]}" install --yes --no-install-recommends \
+          apt-get "${APT_OPTS[@]}" update
+          apt-get "${APT_OPTS[@]}" install --yes --no-install-recommends \
             kicad \
             python3-wxgtk4.0 \
             git \
