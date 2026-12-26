@@ -57,13 +57,13 @@ jobs:
       # KiCad PPA packages place pcbnew under /usr/lib/kicad.
       PYTHONPATH: /usr/lib/kicad/lib/python3/dist-packages:/usr/lib/kicad/lib/python3.8/dist-packages:/usr/lib/kicad/lib/python3.10/dist-packages:/usr/lib/kicad/lib/python3.12/dist-packages:/usr/lib/kicad/local/lib/python3.8/dist-packages:/usr/lib/kicad/local/lib/python3.10/dist-packages:/usr/lib/kicad/local/lib/python3.12/dist-packages
       LD_LIBRARY_PATH: /usr/lib/kicad/lib/x86_64-linux-gnu:/usr/lib/kicad/lib/
-
+    
     steps:
       # The base Ubuntu images have git, add-apt-repository, and its key
       # helpers absent, and container steps run as root (no sudo).
       - name: Prepare Ubuntu ${{ inputs.ubuntu_version }} container
         run: |
-          set -euo pipefail
+          set -eu
           APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
           apt-get "${APT_OPTS[@]}" update
           apt-get "${APT_OPTS[@]}" install --yes --no-install-recommends \
@@ -72,10 +72,10 @@ jobs:
             git \
             gnupg \
             software-properties-common
-
+      
       - name: Check out KiCad-Diff
         uses: actions/checkout@v7
-
+      
       - name: Check out private fixtures
         uses: actions/checkout@v7
         with:
