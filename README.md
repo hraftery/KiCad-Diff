@@ -66,6 +66,8 @@ macOS location.
 If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and continues
 with PCB-only output.
 
+See [Entrypoints](#entrypoints) for more information.
+
 ## Usage
 
 Add the bin folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be available.
@@ -189,6 +191,52 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 pytest # (~3 s, no KiCad/Playwright required)
 pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be found)
 ```
+
+## Entrypoints
+
+Use this diagram to understand how the various entrypoints discover the dependencies.
+
+```mermaid
+flowchart LR
+    subgraph entrypoints["Entrypoints"]
+        tests["Tests"]
+        wrappers["CLI wrappers<br/>bin/kidiff, bin/plot_kicad_pcb"]
+        plugin["KiCad plugin"]
+    end
+
+    subgraph discovery["Discovery"]
+        wrapper_lookup["wrapper-common.sh<br/>shell lookup"]
+        find_kicad_python["tool_paths<br/>find_kicad_python()"]
+        own_python["KiCad's own Python<br/>sys.executable"]
+        build_kidiff_env["tool_paths<br/>build_kidiff_env()"]
+        find_kicad_cli["tool_paths<br/>find_kicad_cli()"]
+    end
+
+    subgraph tools["KiCad tools"]
+        python["Python"]
+        pcbnew["pcbnew"]
+        kicad_cli["kicad-cli"]
+    end
+
+    tests --> find_kicad_python --> python
+    tests --> build_kidiff_env
+    tests -->|"launch"| find_kicad_cli
+
+    wrappers --> wrapper_lookup --> python
+    plugin --> own_python --> python
+    plugin --> build_kidiff_env
+
+    python --> pcbnew
+    python -->|"launch"| find_kicad_cli
+    build_kidiff_env -->|"get path only"| find_kicad_cli
+    find_kicad_cli --> kicad_cli
+```
+
+Note:
+- a key goal is to launch KiCad's Python. From there `pcbnew` and the rest of KiCad-Diff can be run.
+- the wrappers repeat the `find_kicad_python` in a shell lookup because they run without a Python dependency.
+- `build_kidiff_env()` prepares the child process environment, and uses `find_kicad_cli()` just to add `kicad_cli` to the PATH. Python uses `find_kicad_cli()` to actually launch `kicad_cli`.
+  - tests call `find_kicad_cli()` directly for their tool checks.
 
 ## Release
 
