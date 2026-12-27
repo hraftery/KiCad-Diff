@@ -1,4 +1,4 @@
-# KiCad-Diff
+# KiCad-Diff 2
 
 [workflow-badge]: https://github.com/hraftery/KiCad-Diff/actions/workflows/release.yml?query=event%3Apush+branch%3Amaster
 
@@ -18,6 +18,35 @@ characterstics are presented in tables showing their values side-by-side.
 Files and characteristics that are the same are clearly indicated, and the visual diff can be
 zoomed to include only the section that is different. This makes subtle differences easy to spot.
 
+## History
+
+This project is a overhaul of the genre-defining [KiCad-Diff](https://github.com/Gasman2014/KiCad-Diff)
+project. The concept, architecture, underlying diff method and style are all due to the original.
+This overhaul introduces test, agent, version and CI architecture, establishes support for modern
+KiCad, and replaces the plugin to be compatible with KiCad's V2 schema. It also introduces dozens
+of features and bug fixes, reframes the fundamental target to be the KiCad project instead of the
+board, and focuses on guiding the user towards differences, rather than presenting them for the
+user to find.
+
+This is approaching a [Ship of Theseus](https://en.wikipedia.org/wiki/Ship_of_Theseus) scale
+project, hence the use of the "2" moniker to provide a clear distinction.
+
+## Roadmap
+
+The support for KiCad 7 through 10 was deliberately chosen to provide wide compatibility with
+operating systems, Python installations and KiCad itself, while also committing to the modern
+`kicad-cli` tool for artefact generation. Targeting these versions also allows for a standard
+approach to plugin packaging with the [Plugin and Content Manager](https://dev-docs.kicad.org/en/addons/index.html#_the_plugin_and_content_manager) (PCM).
+
+However, KiCad 10 is the last version to support the SWIG-based Python bindings. Going forward,
+this project will need to move to the [IPC API](https://dev-docs.kicad.org/en/apis-and-binding/ipc-api/for-addon-developers/#_api_status_and_goals).
+
+Thus the groundwork has been laid, with the plugin already using the modern [v2 schema](https://dev-docs.kicad.org/en/addons/index.html#_metadata_file_format)
+and a launcher created to abstract the plugin from the internals. This project is also geared to
+target a KiCad *project* rather than just a *board*, ready to take advantage of KiCad 11's
+Schematic Editor plugin support.
+
+See [plugin.md](docs/plugin.md) for details on the plugin design.
 
 ## Instructions
 
