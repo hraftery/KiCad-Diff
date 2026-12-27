@@ -216,7 +216,10 @@ def git_commit(repo, message, date):
 def seed_git(fixture, work_dir):
     repo = os.path.join(work_dir, "repo")
     os.makedirs(repo)
-    run_checked(["git", "init", "-q", "--template=", "-b", "main"], cwd=repo)
+    run_checked(["git", "init", "-q", "--template="], cwd=repo)
+    # git init's -b/--initial-branch flag needs git 2.28; Ubuntu 20.04 ships
+    # git 2.25.1, so set the unborn branch with symbolic-ref instead.
+    run_checked(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=repo)
     run_checked(["git", "config", "user.name", FIXED_AUTHOR], cwd=repo)
     run_checked(["git", "config", "user.email", FIXED_EMAIL], cwd=repo)
     run_checked(["git", "config", "commit.gpgsign", "false"], cwd=repo)
