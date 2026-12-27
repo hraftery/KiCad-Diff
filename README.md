@@ -192,6 +192,23 @@ pytest # (~3 s, no KiCad/Playwright required)
 pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be found)
 ```
 
+## Development Plugin Install
+
+Stage the same plugin tree used by the PCM package and install it into the
+KiCad user scripting plugin folder for KiCad 7, 8, 9 and 10:
+
+```bash
+kicad/install_plugin.sh            # installs into 7.0, 8.0, 9.0 and 10.0
+kicad/install_plugin.sh 10.0       # or just chosen versions
+```
+
+The installer copies the staged `plugins/` payload to
+`scripting/plugins/kidiff` under the platform's KiCad data folder. Set
+`KICAD_PLUGIN_DIR` to override the exact destination, or
+`KICAD_USER_DATA_DIR` to override the versioned data root. The cross-platform
+implementation is `kicad/install_plugin.py`; on native Windows run
+`python kicad/install_plugin.py`.
+
 ## Entrypoints
 
 Use this diagram to understand how the various entrypoints discover the dependencies.

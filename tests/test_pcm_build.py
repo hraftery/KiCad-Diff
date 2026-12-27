@@ -20,7 +20,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUILD_SCRIPT = REPO_ROOT / "kicad" / "pcm" / "build_pcm.py"
-IDENTIFIER = "com.github.hraftery.KiCad-Diff"
+IDENTIFIER = "com.github.hraftery.KiCad-Diff2"
 
 
 def _load_builder():
@@ -123,7 +123,7 @@ def test_build_package_stages_clean_tree_and_versioned_zip(tmp_path):
 
     assert embedded["$schema"] == "https://go.kicad.org/pcm/schemas/v2"
     assert embedded["identifier"] == IDENTIFIER
-    assert embedded["name"] == "KiCad Diff"
+    assert embedded["name"] == "KiCad Diff 2"
     assert embedded["type"] == "plugin"
     assert embedded["license"] == "MIT"
     assert embedded["author"]["name"]

@@ -1368,19 +1368,19 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGINT, signal_handler)
     args = parse_cli_args()
-
+    
     if args.verbose:
         settings.verbose = args.verbose
-
+    
     if args.live_assets:
         settings.live_assets = True
-
+    
         if args.webserver_disable:
             print("WARNING: --live-assets has no effect with -w (webserver disabled)")
-
+    
     if args.no_cache:
         settings.no_cache = True
-
+    
     # Dialogs are needed only when the board path or a commit hash is missing
     # and we will actually compare (not -l). When they are, run the whole
     # interactive prelude inside one wx.App/main loop so both pickers share a
@@ -1392,12 +1392,12 @@ if __name__ == "__main__":
             and (args.a is None or args.b is None)
         )
     )
-
+    
     if needs_gui:
         inputs = run_with_gui(lambda: collect_inputs(args, icon_path, allow_prompt=True))
     else:
         inputs = collect_inputs(args, icon_path, allow_prompt=False)
-
+    
     if inputs.get("error"):
         print(inputs["error"])
         exit(1)

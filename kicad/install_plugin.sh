@@ -1,22 +1,19 @@
 #!/bin/bash
 
-# Install Kicad plugin on Kicad v6
-# kiti, kidiff and plotgitsh must be in PATH
+# Install the development KiCad-Diff plugin from the same staged tree as the
+# PCM package. A thin wrapper around install_plugin.py so it also works on
+# Windows via Git Bash; native Windows can run `python kicad/install_plugin.py`.
+#
+# Usage:
+#   kicad/install_plugin.sh [kicad-version ...]
+#
+# With no versions, installs into KiCad 7.0, 8.0, 9.0 and 10.0. Set
+# KICAD_PLUGIN_DIR to override the exact destination, or KICAD_USER_DATA_DIR to
+# override the versioned KiCad data root.
 
-install_plugin_on_kicad()
-{
-	kicad_version="$1"
+set -euo pipefail
 
-	case ${OSTYPE} in
-		darwin*) KICAD_PLUGINS_PATH="${HOME}/Library/Preferences/kicad/${kicad_version}/scripting/plugins" ;;
-		*) KICAD_PLUGINS_PATH="${HOME}/.local/share/kicad/${kicad_version}/scripting/plugins" ;;
-	esac
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python="${KIDIFF_PYTHON:-python3}"
 
-	mkdir -p "${KICAD_PLUGINS_PATH}"
-	rm -rf "${KICAD_PLUGINS_PATH}/kidiff"
-	cp -r "plugin" "${KICAD_PLUGINS_PATH}/kidiff"
-}
-
-install_plugin_on_kicad "6.0"
-install_plugin_on_kicad "6.99"
-install_plugin_on_kicad "7.0"
+exec "${python}" "${script_dir}/install_plugin.py" "$@"
