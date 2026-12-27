@@ -1,3 +1,8 @@
+## v0.1.0
+
+- Run release checks on older Python (and therefore Ubuntu).
+- Replace plugin with v2 schema.
+
 ## v0.0.2
 
 - Live test of SCM badges.
