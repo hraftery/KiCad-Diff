@@ -253,7 +253,7 @@ flowchart LR
     subgraph discovery["Discovery"]
         wrapper_lookup["wrapper-common.sh<br/>shell lookup"]
         find_kicad_python["tool_paths<br/>find_kicad_python()"]
-        own_python["runtime Python<br/>resolve_python_executable()"]
+        own_python["tool_paths<br/>resolve_python_executable()"]
         build_kidiff_env["tool_paths<br/>build_kidiff_env()"]
         find_kicad_cli["tool_paths<br/>find_kicad_cli()"]
     end
@@ -262,7 +262,7 @@ flowchart LR
         python["Python"]
         pcbnew["pcbnew"]
         kicad_cli["kicad-cli"]
-        find_kicad_cli2["tool_paths<br/>find_kicad_cli()<br/>(drawn again for clarity)"]
+        find_kicad_cli2["tool_paths<br/>find_kicad_cli()<br/>(drawn here again for clarity)"]
     end
 
     tests --> find_kicad_python --> python
@@ -281,11 +281,10 @@ flowchart LR
 ```
 
 Note:
-- how Mermaid diagrams are rendered on GitHub are hard to predict. At the moment this looks like garbage, hence the "drawn again" hack to try to retain some sort of clarity.
+- how Mermaid diagrams are rendered on GitHub is hard to predict. At the moment this looks like garbage, hence the "drawn here again" hack to try to retain some sort of clarity.
 - a key goal is to launch KiCad's Python. From there `pcbnew` and the rest of KiCad-Diff can be run.
-- the wrappers repeat the `find_kicad_python` in a shell lookup because they run without a Python dependency.
-- `build_kidiff_env()` prepares the child process environment, and uses `find_kicad_cli()` just to add `kicad_cli` to the PATH. Python uses `find_kicad_cli()` to actually launch `kicad_cli`.
-  - tests call `find_kicad_cli()` directly for their tool checks.
+- the CLI wrappers have their own `find_kicad_python` because they run in a shell without a Python dependency.
+- `build_kidiff_env()` prepares the child process environment, and uses `find_kicad_cli()` just to add `kicad_cli` to the PATH. Other pathways use `find_kicad_cli()` to actually launch `kicad_cli`.
 
 ## Release
 
