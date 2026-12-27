@@ -211,32 +211,16 @@ pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be f
 
 ## Development Plugin Install
 
-Stage the same plugin tree used by the PCM package and install it into the
-KiCad user scripting plugin folder for KiCad 7, 8, 9 and 10:
+The plugin can be built and installed into the KiCad user scripting plugin folder with:
 
 ```bash
-kicad/install_plugin.sh            # installs into 7.0, 8.0, 9.0 and 10.0
-kicad/install_plugin.sh 10.0       # or just chosen versions
+kicad/install_plugin.py            # Installs into 7.0, 8.0, 9.0 and 10.0.
+kicad/install_plugin.py 10.0       # Installs just chosen versions
+kicad/install_plugin.sh            # For compatibility with Git Bash on Windows
 ```
 
-The installer copies the staged `plugins/` payload to
-`scripting/plugins/kidiff` under the platform's KiCad data folder. Set
-`KICAD_PLUGIN_DIR` to override the exact destination, or
-`KICAD_USER_DATA_DIR` to override the versioned data root. The cross-platform
-implementation is `kicad/install_plugin.py`; on native Windows run
-`python kicad/install_plugin.py`.
-
-The PCB Editor plugin launches the bundled `kidiff/kidiff.py` through
-`kidiff/launcher.py` with KiCad's own Python, so no `kidiff` command needs to
-be on `PATH`. KiCad's embedded Python can report the KiCad GUI executable as
-`sys.executable`; the launcher resolves the real runtime Python from the
-embedded prefix/app bundle before spawning. The launch environment captures the
-user's login-shell `PATH` (for example by briefly running `zsh -ilc`, cached
-per session) because a Finder-launched KiCad lacks the shell `PATH` that
-locates SCM tools like `svn` and Homebrew tools. Each click launches the project-scoped diff; a saved board's
-matching project, board and schematics are used, and unsaved board edits show
-a warning because the diff reads files from disk. If the background process
-exits immediately, the plugin shows its log tail instead of failing silently.
+The installer copies the staged `plugins/` payload to `scripting/plugins/kidiff` under the
+platform's KiCad data folder. See `kicad/install_plugin.py` for all options.
 
 ## Entrypoints
 

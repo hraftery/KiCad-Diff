@@ -7,9 +7,7 @@
 # Usage:
 #   kicad/install_plugin.sh [kicad-version ...]
 #
-# With no versions, installs into KiCad 7.0, 8.0, 9.0 and 10.0. Set
-# KICAD_PLUGIN_DIR to override the exact destination, or KICAD_USER_DATA_DIR to
-# override the versioned KiCad data root.
+# See install_plugin.py for options.
 
 set -euo pipefail
 
