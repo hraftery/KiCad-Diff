@@ -136,6 +136,12 @@ There should be some output in the launch terminal. Please copy this and include
 plot_kicad_pcb board.kicad_pcb
 ```
 
+### Plugin
+
+When using the plugin, the terminal output is not visible. The plugin attempts to catch any
+unexpected behaviour and show the output in dialog. If that is not sufficient, the run log
+will be written to `.kidiff/kidiff.log` in the directory of the project open in KiCad.
+
 # User Interface
 
 By default `kidiff` automatically starts a webserver and opens a browser window to visualise the results. The main page shows:
