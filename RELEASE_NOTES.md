@@ -1,3 +1,7 @@
+## v0.1.1
+
+- Make plugin work.
+
 ## v0.1.0
 
 - Run release checks on older Python (and therefore Ubuntu).
