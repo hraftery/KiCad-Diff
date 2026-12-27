@@ -9,8 +9,11 @@ set -euo pipefail
 #  1. prompts for the version bump and release notes                                  #
 #  2. copies the latest check badges into docs/badges/                                #
 #  3. updates kidiff/__init__.py and RELEASE_NOTES.md                                 #
-#  4. commits, tags and pushes the release.                                           #
-# The result is a new commit with the version and badge changes, with the new tag.    #
+#  4. builds the release PCM zip and stages repository metadata in docs/pcm/          #
+#  5. commits, tags and pushes the release commit                                     #
+#  6. creates a GitHub release with the PCM zip attached                              #
+# The result is a new commit with the version, badge, PCM metadata and release-note   #
+# changes, plus an associated tag and GitHub release.                                 #
 #######################################################################################
 
 # Execute all commands from the repo root.
@@ -44,10 +47,13 @@ fi
 ###################################################
 # Check the last release workflow run for success #
 
-workflow_ok=0
 if ! command -v gh >/dev/null 2>&1; then
-  echo "Warning: gh is not installed; cannot check the last release workflow run." >&2
-elif ! run_info=$(gh run list \
+  echo "gh is required to create the GitHub release and upload the PCM package." >&2
+  exit 1
+fi
+
+workflow_ok=0
+if ! run_info=$(gh run list \
   --workflow release.yml \
   --branch "$release_branch" \
   --limit 1 \
@@ -201,7 +207,18 @@ trap - EXIT
 
 printf '__version__ = "%s"\n' "$version" > kidiff/__init__.py
 
-git add RELEASE_NOTES.md kidiff/__init__.py
+#############################################
+# Build the PCM package and stage metadata  #
+#############################################
+
+pcm_args=(--output-dir build --print-zip-path)
+if [[ -n "${PCM_DOWNLOAD_URL:-}" ]]; then
+  pcm_args+=(--download-url "$PCM_DOWNLOAD_URL")
+fi
+pcm_zip="$(python3 release/helpers/stage_release_pcm.py "${pcm_args[@]}")"
+echo "Built PCM package for $version: $pcm_zip"
+
+git add RELEASE_NOTES.md kidiff/__init__.py docs/pcm
 if [[ "$badges_ok" -eq 1 ]]; then
   git add docs/badges
 fi
@@ -210,8 +227,23 @@ git tag -a "$version" -m "$release_notes"
 
 git push --atomic origin "$release_branch" "refs/tags/$version"
 
+#############################################
+# Publish the GitHub release and PCM asset  #
+#############################################
+
+release_body_tmp="$(mktemp)"
+trap 'rm -f "$release_body_tmp"' EXIT
+printf '%s\n' "$release_notes" > "$release_body_tmp"
+gh release create "$version" "$pcm_zip" \
+  --title "$version" \
+  --notes-file "$release_body_tmp" \
+  --verify-tag
+rm -f "$release_body_tmp"
+trap - EXIT
+
 ##########
 # Finish #
 
 echo ""
 echo "Updated working copy to $version, tagged and pushed to origin."
+echo "Published GitHub release with $(basename "$pcm_zip")."

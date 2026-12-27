@@ -132,7 +132,11 @@ def test_board_stats_match_the_board_file(stats_repo, tmp_path):
 
         # The summary always has its commit, graphical and configuration
         # sections, and names the board without its extension.
-        file_cell = re.search(r'<td colspan="3">([^<]*)</td>', index_html)
+        file_cell = re.search(
+            r'<div class="board-summary-file-content">\s*'
+            r"<span>KiCad-Diff: ([^<]*)</span>",
+            index_html,
+        )
         assert file_cell, index_html[:500]
         assert "board" in file_cell.group(1), file_cell.group(1)
         assert ".kicad_pcb" not in file_cell.group(1), file_cell.group(1)

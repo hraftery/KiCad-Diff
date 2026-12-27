@@ -99,8 +99,27 @@ See [Entrypoints](#entrypoints) for more information.
 
 ## Usage
 
-Add the bin folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be available.
-This can be done easily with:
+### Installing the KiCad plugin
+
+In KiCad 7-10, open the Plugin and Content Manager and add the KiCad-Diff 2 package
+repository URL:
+
+```text
+https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json
+```
+
+Then install **KiCad Diff 2**.
+
+A new KiCad-Diff toolbar button will appear in the PCB Editor. Click it to run
+KiCad-Diff on the open project (board and schematic). Save the project files before
+running to ensure KiCad-Diff sees the latest copy.
+
+### Running from the command line
+
+1. Clone or download the [KiCad-Diff repository](https://github.com/hraftery/KiCad-Diff).
+1. Add the `bin` folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be
+available from the command line.
+  - This can be done easily with:
 
 ```bash
 cd KiCad-Diff
@@ -330,7 +349,20 @@ release/release.sh
 ```
 
 The script prompts for the version bump and release notes, then checks whether the last release
-check workflow run succeeded (asking before continuing if not).
-It copies the badges from the `badges` branch into `docs/badges/`, updates `__version__` in
-`kidiff/__init__.py`, prepends the release notes to `RELEASE_NOTES.md`, commits, creates an
-annotated `vX.Y.Z` tag and pushes the tagged commit.
+check workflow run succeeded (asking before continuing if not). It:
+
+1. copies the badges from the `badges` branch into `docs/badges/`
+1. updates `__version__` in `kidiff/__init__.py`
+1. prepends the release notes to `RELEASE_NOTES.md`
+1. builds the PCM zip file for that version
+1. stages its repository metadata in `docs/pcm/`
+1. commits the changes
+1. creates an annotated `vX.Y.Z` tag
+1. pushes the tagged commit
+1. creates the GitHub release with the PCM zip file attached.
+
+It requires the GitHub CLI (`gh`) to be installed and authenticated: the release uses
+`gh release create` to publish the archive at the stable URL recorded in
+`docs/pcm/packages.json`. Set `PCM_DOWNLOAD_URL` to record a different stable download URL, though
+the zip file is still uploaded as a GitHub release asset. The PCM package version comes solely
+from `kidiff/__init__.py`.

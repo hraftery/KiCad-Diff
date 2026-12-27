@@ -191,7 +191,11 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
         # not a layer change, so it belongs in the configuration table above
         # the tiles.
         index_html = browser_page.content()
-        file_cell = re.search(r'<td colspan="3">([^<]*)</td>', index_html)
+        file_cell = re.search(
+            r'<div class="board-summary-file-content">\s*'
+            r"<span>KiCad-Diff: ([^<]*)</span>",
+            index_html,
+        )
         assert file_cell, index_html[:500]
         assert "board" in file_cell.group(1), file_cell.group(1)
         assert ".kicad_pcb" not in file_cell.group(1), file_cell.group(1)

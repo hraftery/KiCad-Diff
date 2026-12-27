@@ -1,9 +1,11 @@
+import hashlib
 import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
+import zipfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO_ROOT, "release", "ci", "run_release_tests.py")
@@ -299,9 +301,17 @@ def prepare_release_repo(tmp_path, badges):
     (repo / "release" / "helpers").mkdir(parents=True)
     shutil.copy2(RELEASE, repo / "release" / "release.sh")
     shutil.copy2(RELEASE_BADGE, repo / "release" / "helpers" / "write_release_badge.py")
-    (repo / "kidiff").mkdir()
-    version_file = os.path.join(REPO_ROOT, "kidiff", "__init__.py")
-    shutil.copy2(version_file, repo / "kidiff" / "__init__.py")
+    shutil.copy2(
+        os.path.join(REPO_ROOT, "release", "helpers", "stage_release_pcm.py"),
+        repo / "release" / "helpers" / "stage_release_pcm.py",
+    )
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", ".pytest_cache")
+    shutil.copytree(
+        os.path.join(REPO_ROOT, "kicad"), repo / "kicad", ignore=ignore
+    )
+    shutil.copytree(
+        os.path.join(REPO_ROOT, "kidiff"), repo / "kidiff", ignore=ignore
+    )
     # Start below the version release.sh computes for the first release so the
     # test does not depend on the version currently checked out.
     (repo / "kidiff" / "__init__.py").write_text('__version__ = "v0.0.0"\n')
@@ -329,11 +339,30 @@ def prepare_release_repo(tmp_path, badges):
 def release_test_env(repo):
     fake_bin = repo.parent / "fake-bin"
     fake_bin.mkdir(exist_ok=True)
+    gh_calls = repo.parent / "gh-calls.log"
     gh = fake_bin / "gh"
-    gh.write_text("#!/bin/sh\necho 'gh unavailable' >&2\nexit 1\n")
+    gh.write_text(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"run\" ]; then\n"
+        "  echo 'gh unavailable' >&2\n"
+        "  exit 1\n"
+        "fi\n"
+        "if [ \"$1\" = \"release\" ] && [ \"$2\" = \"create\" ]; then\n"
+        "  : > \"$GH_CALL_LOG\"\n"
+        "  for arg in \"$@\"; do printf '%s\\n' \"$arg\" >> \"$GH_CALL_LOG\"; done\n"
+        "  if [ -n \"${GH_RELEASE_FAIL:-}\" ]; then\n"
+        "    echo 'gh release failed' >&2\n"
+        "    exit 1\n"
+        "  fi\n"
+        "  exit 0\n"
+        "fi\n"
+        "echo \"unexpected gh invocation: $*\" >&2\n"
+        "exit 1\n"
+    )
     gh.chmod(0o755)
     env = release_env()
     env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
+    env["GH_CALL_LOG"] = str(gh_calls)
     return env
 
 
@@ -370,11 +399,48 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
         "docs/badges/kicad-9-git.json",
         "docs/badges/kicad-9.json",
         "docs/badges/release.json",
+        "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
+        "docs/pcm/packages.json",
         "kidiff/__init__.py",
     ]
     assert git_bare(bare, "show", "v0.0.1:kidiff/__init__.py") == (
         '__version__ = "v0.0.1"\n'
     )
+    packages = json.loads(git_bare(bare, "show", "v0.0.1:docs/pcm/packages.json"))
+    pcm_entry = packages["packages"][0]["versions"][0]
+    pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2-0.0.1.zip"
+    assert pcm_zip.is_file()
+    assert pcm_entry["version"] == "0.0.1"
+    assert pcm_entry["download_url"] == (
+        "https://github.com/hraftery/KiCad-Diff/releases/download/"
+        "v0.0.1/com.github.hraftery.KiCad-Diff2-0.0.1.zip"
+    )
+    assert pcm_entry["download_sha256"] == hashlib.sha256(
+        pcm_zip.read_bytes()
+    ).hexdigest()
+    assert pcm_entry["download_size"] == pcm_zip.stat().st_size
+    with zipfile.ZipFile(str(pcm_zip)) as archive:
+        assert pcm_entry["install_size"] == sum(
+            info.file_size for info in archive.infolist()
+        )
+    pcm_metadata = json.loads(
+        git_bare(
+            bare,
+            "show",
+            "v0.0.1:docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
+        )
+    )
+    assert pcm_metadata == packages["packages"][0]
+    gh_calls = (repo.parent / "gh-calls.log").read_text().splitlines()
+    assert gh_calls[:4] == [
+        "release",
+        "create",
+        "v0.0.1",
+        str(pcm_zip),
+    ]
+    assert "--title" in gh_calls
+    assert "--notes-file" in gh_calls
+    assert gh_calls[-1] == "--verify-tag"
     released = json.loads(git_bare(bare, "show", "v0.0.1:docs/badges/kicad-9.json"))
     assert released == {
         "schemaVersion": 1,
@@ -423,4 +489,28 @@ def test_release_without_badges_branch_still_releases(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "docs/badges will not be updated" in result.stderr
     changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
-    assert changed == ["RELEASE_NOTES.md", "kidiff/__init__.py"]
+    assert changed == [
+        "RELEASE_NOTES.md",
+        "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
+        "docs/pcm/packages.json",
+        "kidiff/__init__.py",
+    ]
+
+
+def test_release_fails_if_github_release_cannot_be_created(tmp_path):
+    repo, bare = prepare_release_repo(tmp_path, {})
+    env = release_test_env(repo)
+    env["GH_RELEASE_FAIL"] = "1"
+    result = subprocess.run(
+        ["bash", str(repo / "release" / "release.sh")],
+        cwd=str(repo),
+        input="y\npatch\nTest notes\n\n",
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "gh release failed" in result.stderr
+    # The tag was pushed before the release asset upload failed.
+    assert git_bare(bare, "tag").split() == ["v0.0.1"]
