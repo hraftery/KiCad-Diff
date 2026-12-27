@@ -1,23 +1,127 @@
 #!/usr/bin/env python
 
+"""KiCad PCB Editor action plugin for KiCad-Diff.
+
+This module is only the SWIG editor adapter: it reads the active project/board
+context, delegates launching and process lifecycle to the bundled shared
+launcher, and shows user-facing warnings/errors lazily.  It never invokes a
+bare ``kidiff`` command, manages child PIDs or constructs the child
+environment.
+"""
+
 from __future__ import print_function
-import pcbnew
-import wx
-import platform
+
+import importlib.util
 import os
 import sys
-import subprocess
-import pathlib
-import signal
-import atexit
 
-CREATE_NEW_PROCESS_GROUP = 0x00000200
-DETACHED_PROCESS = 0x00000008
+import pcbnew
+
+try:
+    from .kicad_context import (
+        EditorContext,
+        build_editor_context,
+        bundled_kidiff_script,
+        collect_editor_context,
+        normalize_board_path,
+        normalize_project_dir,
+    )
+except ImportError:  # loaded as a top-level module in source-checkout tests
+    from kicad_context import (
+        EditorContext,
+        build_editor_context,
+        bundled_kidiff_script,
+        collect_editor_context,
+        normalize_board_path,
+        normalize_project_dir,
+    )
+
+
+def _load_launcher():
+    """Import the shared launcher bundled inside this plugin package."""
+
+    if __package__:
+        try:
+            from .kidiff import launcher as launcher_module
+            return launcher_module
+        except ImportError:
+            # Source checkouts and standalone test imports keep the kidiff
+            # package elsewhere on sys.path.
+            pass
+    try:
+        from kidiff import launcher as launcher_module
+        return launcher_module
+    except ImportError:
+        import launcher as launcher_module
+        return launcher_module
+
+
+def _show_error(message, title="KiCad Diff"):
+    """Show a launch error without importing wx until a failure happens."""
+
+    print(message, file=sys.stderr)
+    try:
+        import wx
+    except Exception:
+        return
+    try:
+        wx.MessageBox(message, title, wx.OK | wx.ICON_ERROR)
+    except Exception:
+        pass
+
+
+def _module_available(name):
+    if name in sys.modules:
+        return True
+    try:
+        return importlib.util.find_spec(name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _missing_prerequisites(launcher_module):
+    """Return human-readable names of missing required background tools."""
+
+    missing = []
+    if not _module_available("wx"):
+        missing.append("wxPython (wx)")
+
+    tool_paths_module = getattr(launcher_module, "tool_paths", None)
+    find_kicad_cli = getattr(tool_paths_module, "find_kicad_cli", None)
+    if callable(find_kicad_cli):
+        try:
+            kicad_cli = find_kicad_cli()
+        except Exception:
+            kicad_cli = None
+        if not kicad_cli:
+            missing.append("kicad-cli (bundled with KiCad 7 or newer)")
+    return missing
+
+
+def _confirm_unsaved_changes(context):
+    """Warn that the diff uses the on-disk board, with an option to cancel."""
+
+    warning = context.unsaved_warning
+    if not warning:
+        return True
+
+    print(warning, file=sys.stderr)
+    try:
+        import wx
+    except Exception:
+        return True
+    try:
+        result = wx.MessageBox(
+            warning,
+            "KiCad Diff - Unsaved Board",
+            wx.OK | wx.CANCEL | wx.ICON_WARNING,
+        )
+        return result == wx.OK
+    except Exception:
+        return True
 
 
 class KidiffPlugin(pcbnew.ActionPlugin):
-
-    process = []
 
     def defaults(self):
         self.name = "KiCad Diff (kidiff)"
@@ -27,40 +131,55 @@ class KidiffPlugin(pcbnew.ActionPlugin):
         self.icon_file_name = os.path.join(os.path.dirname(__file__), "./kidiff.png")
 
     def Run(self):
+        context = collect_editor_context(pcbnew)
+        if context.unsaved_changes and not _confirm_unsaved_changes(context):
+            return None
 
-        atexit.register(self.exit_handler)
+        script_path = bundled_kidiff_script(__file__)
+        if not os.path.isfile(script_path):
+            _show_error(
+                "Bundled kidiff CLI not found at {}.\n\n"
+                "Reinstall the KiCad Diff plugin.".format(script_path),
+                "KiCad Diff - Installation Error",
+            )
+            return None
 
-        if self.process:
-            for p in self.process:
-                if not p.poll():
-                    print("Terminating kidiff process (pid={})".format(p.pid))
-                    os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-                self.process.remove(p)
+        try:
+            launcher_module = _load_launcher()
+        except Exception as error:
+            _show_error(
+                "Could not load the bundled KiCad Diff launcher: {}".format(error),
+                "KiCad Diff - Installation Error",
+            )
+            return None
 
-        project_path = os.environ.get('KIPRJMOD')
-        board = pcbnew.GetBoard()
-        project_file_path = os.path.join(project_path, board.GetFileName())
-        cmd = ['kidiff', project_file_path]
+        missing = _missing_prerequisites(launcher_module)
+        if missing:
+            _show_error(
+                "KiCad Diff is missing required prerequisites: {}.\n\n"
+                "Install the missing tool and try again.".format(", ".join(missing)),
+                "KiCad Diff - Missing Prerequisite",
+            )
+            return None
 
-        kwargs = {}
-        if platform.system() == 'Windows':
-            CREATE_NEW_PROCESS_GROUP = 0x00000200  # note: could get it from subprocess
-            DETACHED_PROCESS = 0x00000008          # 0x8 | 0x200 == 0x208
-            kwargs.update(creationflags=DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
-        elif sys.version_info < (3, 2):  # assume posix
-            kwargs.update(preexec_fn=os.setsid)
-        else:  # Python 3.2+ and Unix
-            kwargs.update(start_new_session=True)
+        try:
+            result = launcher_module.launch(
+                target=context.target,
+                python_executable=sys.executable,
+                kidiff_script=script_path,
+                register_exit_cleanup=True,
+            )
+        except Exception as error:
+            title = "KiCad Diff - Launch Error"
+            port_error_type = getattr(launcher_module, "PortInUseError", None)
+            if isinstance(port_error_type, type) and isinstance(error, port_error_type):
+                title = "KiCad Diff - Port In Use"
+                message = str(error)
+            else:
+                message = "Could not launch KiCad Diff: {}".format(error)
+            _show_error(message, title)
+            return None
 
-        process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
-        self.process.append(process)
-        print("kidiff (pid={})".format(process.pid))
-        assert not process.poll()
-
-    def exit_handler(self):
-        if self.process:
-            for p in self.process:
-                if not p.poll():
-                    print("Terminating kidiff process (pid={})".format(p.pid))
-                    os.killpg(os.getpgid(p.pid), signal.SIGTERM)
-                self.process.remove(p)
+        log_file = result.log_file or result.state_file
+        print("KiCad Diff launched (pid={}). Log: {}".format(result.pid, log_file))
+        return result

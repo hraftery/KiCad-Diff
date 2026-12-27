@@ -209,6 +209,12 @@ The installer copies the staged `plugins/` payload to
 implementation is `kicad/install_plugin.py`; on native Windows run
 `python kicad/install_plugin.py`.
 
+The PCB Editor plugin launches the bundled `kidiff/kidiff.py` through
+`kidiff/launcher.py` with KiCad's own Python, so no `kidiff` command needs to
+be on `PATH`. Each click launches the project-scoped diff; a saved board's
+matching project, board and schematics are used, and unsaved board edits show
+a warning because the diff reads files from disk.
+
 ## Entrypoints
 
 Use this diagram to understand how the various entrypoints discover the dependencies.
