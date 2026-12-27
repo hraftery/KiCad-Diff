@@ -119,7 +119,7 @@ running to ensure KiCad-Diff sees the latest copy.
 1. Clone or download the [KiCad-Diff repository](https://github.com/hraftery/KiCad-Diff).
 1. Add the `bin` folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be
 available from the command line.
-  - This can be done easily with:
+    - This can be done easily with:
 
 ```bash
 cd KiCad-Diff
@@ -130,7 +130,7 @@ Make sure you have a SCM tool (`git`, `fossil` or `svn`) available on your PATH 
 
 Then simply run `kidiff`. By default you will be prompted for the information it needs.
 
-## Ending a session
+### Ending a session
 
 To stop `kidiff`, simply close the webpage window and then hit Ctrl-C in `kidiff`'s terminal
 window to stop the server. Alternatively the **X** button in the webpage will stop the server
@@ -196,7 +196,7 @@ When using the plugin, the terminal output is not visible. The plugin attempts t
 unexpected behaviour and show the output in dialog. If that is not sufficient, the run log
 will be written to `.kidiff/kidiff.log` in the directory of the project open in KiCad.
 
-# User Interface
+## User Interface
 
 By default `kidiff` automatically starts a webserver and opens a browser window to visualise the results. The main page shows:
 
@@ -205,7 +205,7 @@ By default `kidiff` automatically starts a webserver and opens a browser window 
   - If commit A and commit B are identical for that sheet/layer, `(=)` is shown in the caption to indicate they are equal.
   - Board layers are drawn in the colour of that layer as defined in KiCad.
 
-## Triptych view
+### Triptych view
 
 Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 
@@ -215,7 +215,7 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 - A table of differences, grouped by category.
   - If there are no differences for that category, `(=)` is shown in the tab name to indicate they are equal.
 
-## Screenshots
+### Screenshots
 
 <p align="center">
   <img src="docs/gui.png" width="600" alt="Commits Selection GUI">
@@ -245,16 +245,16 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
   <br>
 </p>
 
-# Development
+## Development
 
-## Local Testing
+### Local Testing
 
 ```bash
 pytest # (~3 s, no KiCad/Playwright required)
 pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be found)
 ```
 
-## Development Plugin Install
+### Development Plugin Install
 
 The plugin can be built and installed into the KiCad user scripting plugin folder with:
 
@@ -267,7 +267,7 @@ kicad/install_plugin.sh            # For compatibility with Git Bash on Windows
 The installer copies the staged `plugins/` payload to `scripting/plugins/kidiff` under the
 platform's KiCad data folder. See `kicad/install_plugin.py` for all options.
 
-## Entrypoints
+### Entrypoints
 
 Use this diagram to understand how the various entrypoints discover the dependencies.
 
@@ -277,6 +277,10 @@ flowchart LR
         tests["Tests"]
         wrappers["CLI wrappers<br/>bin/kidiff, bin/plot_kicad_pcb"]
         plugin["KiCad plugin"]
+    end
+
+    subgraph launcher_layer["Launcher"]
+        shared_launcher["kidiff/launcher.py<br/>shared detached launcher"]
     end
 
     subgraph discovery["Discovery"]
@@ -299,8 +303,9 @@ flowchart LR
     tests -->|"launch"| find_kicad_cli
 
     wrappers --> wrapper_lookup --> python
-    plugin --> own_python --> python
-    plugin --> build_kidiff_env
+    plugin --> shared_launcher
+    shared_launcher --> own_python --> python
+    shared_launcher --> build_kidiff_env
 
     python --> pcbnew
     python -->|"launch"| find_kicad_cli2
@@ -312,12 +317,13 @@ flowchart LR
 Note:
 - how Mermaid diagrams are rendered on GitHub is hard to predict. At the moment this looks like garbage, hence the "drawn here again" hack to try to retain some sort of clarity.
 - a key goal is to launch KiCad's Python. From there `pcbnew` and the rest of KiCad-Diff can be run.
-- the CLI wrappers have their own `find_kicad_python` because they run in a shell without a Python dependency.
+- the CLI wrappers have their own `find_kicad_python` functionality, because they run in a shell without a Python dependency.
+- the KiCad plugin is launched by KiCad's Python, but delegates to `kidiff/launcher.py`, which resolves the runtime Python, calls `build_kidiff_env()` and spawns the bundled `kidiff.py` as a detached process.
 - `build_kidiff_env()` prepares the child process environment, and uses `find_kicad_cli()` just to add `kicad_cli` to the PATH. Other pathways use `find_kicad_cli()` to actually launch `kicad_cli`.
 
-## Release
+### Release
 
-### Release Checks
+#### Release Checks
 
 A GitHub Actions workflow runs on every push to `master`, except pushes that only touch
 release notes, docs, tests or the version file.
@@ -337,7 +343,7 @@ and fossil (`kicad-7.json` to `kicad-10-fossil.json`). A release copies those re
 into `docs/badges/` and writes the release version badge into `docs/badges/release.json`;
 the badges at the top of this README read the released copies from `master`.
 
-### Create Release
+#### Create Release
 
 To create a new release, run the release script from a clean, pushed `master` branch:
 
