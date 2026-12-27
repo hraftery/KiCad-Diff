@@ -291,28 +291,28 @@ def build_command(
     command always invokes the script path directly rather than ``-m kidiff``.
     ``target`` is omitted when ``None`` or empty so ``kidiff`` opens its picker.
     """
-
+    
     python_exe = tool_paths.resolve_python_executable(python_executable)
     script = (
         os.path.realpath(os.fspath(kidiff_script))
         if kidiff_script
         else default_kidiff_script()
     )
-
+    
     cmd = [python_exe, script]
-
+    
     extra = [os.fspath(item) for item in extra_args] if extra_args else []
     extra_port = _extract_port_arg(extra)
     if port is not None and extra_port is None and int(port) != DEFAULT_PORT:
         cmd.extend(["-p", str(int(port))])
-
+    
     cmd.extend(extra)
-
+    
     if target is not None:
         target_str = os.fspath(target)
         if target_str:
             cmd.append(target_str)
-
+    
     return cmd
 
 
@@ -322,7 +322,7 @@ def build_env(
     env: Optional[Dict[str, str]] = None,
 ) -> Dict[str, str]:
     """Build the deterministic child environment via ``tool_paths``."""
-
+    
     return tool_paths.build_kidiff_env(
         kicad_cli=kicad_cli,
         helper_dir=helper_dir,
@@ -332,13 +332,13 @@ def build_env(
 
 def detach_popen_kwargs(is_windows: Optional[bool] = None) -> Dict[str, object]:
     """Return platform-specific ``subprocess.Popen`` kwargs for detached launch."""
-
+    
     if is_windows is None:
         is_windows = os.name == "nt"
-
+    
     if is_windows:
         return {"creationflags": DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP}
-
+    
     return {"start_new_session": True}
 
 
@@ -351,11 +351,11 @@ def is_port_in_use(port: int) -> bool:
     bound to either wildcard or loopback without sending a spurious TCP
     connection to an unrelated server.
     """
-
+    
     port = int(port)
     if port <= 0:
         return False
-
+    
     for host in ("", "127.0.0.1"):
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -369,16 +369,16 @@ def is_port_in_use(port: int) -> bool:
             return True
         finally:
             sock.close()
-
+    
     return False
 
 
 def _wait_for_port_free(port: int, timeout: float = PORT_RELEASE_WAIT) -> bool:
     """Wait briefly for a recently stopped child's port to become free."""
-
+    
     if not is_port_in_use(port):
         return True
-
+    
     deadline = time.monotonic() + max(0.0, timeout)
     while time.monotonic() < deadline:
         time.sleep(0.05)
@@ -389,7 +389,7 @@ def _wait_for_port_free(port: int, timeout: float = PORT_RELEASE_WAIT) -> bool:
 
 def read_log_tail(log_file: Optional[str], max_bytes: int = 4096) -> str:
     """Return the end of a launcher log file, or an empty string if unreadable."""
-
+    
     if not log_file:
         return ""
     try:
@@ -407,7 +407,7 @@ def _wait_for_early_exit(
     process: subprocess.Popen, timeout: float
 ) -> Optional[int]:
     """Wait briefly for a newly started child to exit; return its code or None."""
-
+    
     if timeout <= 0:
         return None
     deadline = time.monotonic() + timeout
@@ -422,29 +422,29 @@ def _wait_for_early_exit(
 
 def read_state(state_path: str) -> Optional[Dict[str, object]]:
     """Read and validate a launcher state file, returning ``None`` if absent/invalid."""
-
+    
     try:
         with open(state_path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError, TypeError):
         return None
-
+    
     if not isinstance(data, dict):
         return None
 
     pid = data.get("pid")
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return None
-
+    
     return data
 
 
 def write_state(state_path: str, state: Dict[str, object]) -> None:
     """Atomically write launcher state JSON to ``state_path``."""
-
+    
     parent = os.path.dirname(os.path.abspath(state_path))
     os.makedirs(parent, exist_ok=True)
-
+    
     payload = json.dumps(state, indent=2, sort_keys=True) + "\n"
     fd = None
     tmp_path = None
@@ -468,14 +468,14 @@ def write_state(state_path: str, state: Dict[str, object]) -> None:
 
 def remove_state(state_path: str) -> None:
     """Remove ``state_path`` if present."""
-
+    
     with contextlib.suppress(OSError):
         os.unlink(state_path)
 
 
 def _macos_proc_info(pid: int) -> Optional[Tuple[int, int, str, float]]:
     """Return ``(status, pgid, start_id, start_epoch)`` on macOS via libproc."""
-
+    
     try:
         libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
         buf = ctypes.create_string_buffer(_PROC_BSDINFO_SIZE)
@@ -500,7 +500,7 @@ def _macos_proc_info(pid: int) -> Optional[Tuple[int, int, str, float]]:
 
 def _linux_proc_info(pid: int) -> Optional[Tuple[str, int, str]]:
     """Return ``(state, pgid, start_ticks)`` from ``/proc/<pid>/stat``."""
-
+    
     try:
         with open("/proc/{}/stat".format(pid), "r", encoding="utf-8") as handle:
             content = handle.read()
@@ -520,10 +520,10 @@ def _linux_proc_info(pid: int) -> Optional[Tuple[str, int, str]]:
 
 def _windows_proc_info(pid: int) -> Optional[Tuple[bool, Optional[str]]]:
     """Return ``(is_alive, creation_filetime_str)`` via Win32 kernel32."""
-
+    
     if os.name != "nt":
         return None
-
+    
     try:
         kernel32 = ctypes.windll.kernel32
         handle = kernel32.OpenProcess(
@@ -537,13 +537,13 @@ def _windows_proc_info(pid: int) -> Optional[Tuple[bool, Optional[str]]]:
                 return (False, None)
             if exit_code.value != _WIN_STILL_ACTIVE:
                 return (False, None)
-
+            
             class _FILETIME(ctypes.Structure):
                 _fields_ = [
                     ("dwLowDateTime", ctypes.c_ulong),
                     ("dwHighDateTime", ctypes.c_ulong),
                 ]
-
+            
             creation = _FILETIME()
             exit_t = _FILETIME()
             kernel_t = _FILETIME()
@@ -567,28 +567,28 @@ def _windows_proc_info(pid: int) -> Optional[Tuple[bool, Optional[str]]]:
 
 def _get_process_identity(pid: int) -> Tuple[Optional[str], Optional[int], Optional[float]]:
     """Return ``(proc_start_id, pgid, start_epoch)`` for ``pid`` when available."""
-
+    
     if pid <= 0:
         return (None, None, None)
-
+    
     if os.name == "nt":
         info = _windows_proc_info(pid)
         if info is None or not info[0]:
             return (None, None, None)
         return (info[1], None, None)
-
+    
     if sys.platform == "darwin":
         info = _macos_proc_info(pid)
         if info is None or info[0] == _MACOS_SZOMB:
             return (None, None, None)
         return (info[2], info[1], info[3])
-
+    
     if sys.platform.startswith("linux"):
         info = _linux_proc_info(pid)
         if info is None or info[0] in ("Z", "X"):
             return (None, None, None)
         return (info[2], info[1], None)
-
+    
     pgid = None
     if hasattr(os, "getpgid"):
         with contextlib.suppress(OSError):
@@ -598,17 +598,17 @@ def _get_process_identity(pid: int) -> Tuple[Optional[str], Optional[int], Optio
 
 def is_process_alive(pid: int, process: Optional[subprocess.Popen] = None) -> bool:
     """Return ``True`` if ``pid`` (or ``process``) is currently running."""
-
+    
     if process is not None:
         return process.poll() is None
-
+    
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
-
+    
     if os.name == "nt":
         info = _windows_proc_info(pid)
         return bool(info and info[0])
-
+    
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -617,7 +617,7 @@ def is_process_alive(pid: int, process: Optional[subprocess.Popen] = None) -> bo
         return True
     except OSError:
         return False
-
+    
     # Reap if it happened to be a direct child whose Popen handle was dropped.
     if hasattr(os, "waitpid") and hasattr(os, "WNOHANG"):
         try:
@@ -628,7 +628,7 @@ def is_process_alive(pid: int, process: Optional[subprocess.Popen] = None) -> bo
             pass
         except OSError:
             pass
-
+    
     if sys.platform == "darwin":
         info = _macos_proc_info(pid)
         if info is not None and info[0] == _MACOS_SZOMB:
@@ -637,22 +637,22 @@ def is_process_alive(pid: int, process: Optional[subprocess.Popen] = None) -> bo
         info = _linux_proc_info(pid)
         if info is not None and info[0] in ("Z", "X"):
             return False
-
+    
     return True
 
 
 def _pid_owned_by_current_user(pid: int) -> bool:
     """Return ``True`` if ``pid`` is alive and signalable by this user."""
-
+    
     if os.name == "nt":
         info = _windows_proc_info(pid)
         return bool(info and info[0])
-
+    
     try:
         os.kill(pid, 0)
     except (ProcessLookupError, PermissionError, OSError):
         return False
-
+    
     return is_process_alive(pid)
 
 
@@ -662,20 +662,20 @@ def _state_matches_target(
     expected_project_dir: Optional[str],
 ) -> bool:
     """Whether a recorded state belongs to the same target or project."""
-
+    
     state_target = state.get("target")
     state_project = state.get("project_dir")
-
+    
     if state_target == expected_target:
         return True
-
+    
     if (
         expected_project_dir is not None
         and state_project is not None
         and state_project == expected_project_dir
     ):
         return True
-
+    
     return False
 
 
@@ -688,23 +688,23 @@ def _state_matches_live_process(
     Guards against PID reuse and forged/stale state files so the launcher never
     signals an unrelated process.
     """
-
+    
     pid = state.get("pid")
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
-
+    
     if pid == os.getpid():
         return False
-
+    
     if process is not None:
         return process.poll() is None
-
+    
     if not _pid_owned_by_current_user(pid):
         return False
-
+    
     observed_start, observed_pgid, observed_epoch = _get_process_identity(pid)
     recorded_start = state.get("proc_start")
-
+    
     if recorded_start is not None:
         if observed_start is None or str(observed_start) != str(recorded_start):
             return False
@@ -719,7 +719,7 @@ def _state_matches_live_process(
                     return False
             except (TypeError, ValueError):
                 return False
-
+    
     if os.name != "nt":
         recorded_pgid = state.get("pgid")
         if recorded_pgid is not None:
@@ -729,7 +729,7 @@ def _state_matches_live_process(
                     actual_pgid = os.getpgid(pid)
             if actual_pgid is None or actual_pgid != recorded_pgid:
                 return False
-
+    
     return True
 
 
@@ -739,14 +739,14 @@ def _wait_for_process_exit(
     timeout: float,
 ) -> bool:
     """Wait up to ``timeout`` seconds for a process to exit; return True if exited."""
-
+    
     if process is not None:
         try:
             process.wait(timeout=max(0.0, timeout))
             return True
         except subprocess.TimeoutExpired:
             return process.poll() is not None
-
+    
     deadline = time.monotonic() + max(0.0, timeout)
     while True:
         if not is_process_alive(pid):
@@ -758,7 +758,7 @@ def _wait_for_process_exit(
 
 def _terminate_windows_pid(pid: int, timeout: float) -> bool:
     """Terminate a detached process by PID on Windows via Win32 kernel32."""
-
+    
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(
         _WIN_PROCESS_TERMINATE | _WIN_SYNCHRONIZE, False, int(pid)
@@ -791,13 +791,13 @@ def _terminate_process(
       ``TerminateProcess`` when stopping from a persisted state file) and never
       calls any POSIX signal/process-group functions.
     """
-
+    
     if is_windows is None:
         is_windows = os.name == "nt"
-
+    
     if process is not None and process.poll() is not None:
         return False
-
+    
     if is_windows:
         if process is not None:
             with contextlib.suppress(OSError):
@@ -808,16 +808,16 @@ def _terminate_process(
                 _wait_for_process_exit(pid, process, min(2.0, max(0.5, timeout)))
             return True
         return _terminate_windows_pid(pid, timeout)
-
+    
     # POSIX path.
     if process is None and not is_process_alive(pid):
         return False
-
+    
     target_pgid = pgid
     if target_pgid is None and hasattr(os, "getpgid"):
         with contextlib.suppress(OSError):
             target_pgid = os.getpgid(pid)
-
+    
     own_pgrp = os.getpgrp() if hasattr(os, "getpgrp") else None
     use_killpg = (
         hasattr(os, "killpg")
@@ -825,13 +825,13 @@ def _terminate_process(
         and target_pgid > 0
         and target_pgid != own_pgrp
     )
-
+    
     def _send(sig):
         if use_killpg:
             os.killpg(target_pgid, sig)
         else:
             os.kill(pid, sig)
-
+    
     try:
         _send(signal.SIGTERM)
     except ProcessLookupError:
@@ -841,13 +841,13 @@ def _terminate_process(
         return False
     except PermissionError:
         return False
-
+    
     if not _wait_for_process_exit(pid, process, timeout):
         sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
         with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
             _send(sigkill)
         _wait_for_process_exit(pid, process, min(2.0, max(0.5, timeout)))
-
+    
     return True
 
 
@@ -860,39 +860,39 @@ def _stop_state_entry(
     timeout: float = DEFAULT_STOP_TIMEOUT,
 ) -> Optional[int]:
     """Stop a previous child recorded at ``state_path`` if live and owned.
-
+    
     Returns the stopped PID, or ``None`` when no live matching child was running.
     """
-
+    
     key = os.path.realpath(state_path)
     active = _ACTIVE_CHILDREN.get(key)
     disk_state = read_state(state_path)
-
+    
     proc = process_hint
     state = disk_state
-
+    
     if active is not None:
         active_proc, active_state = active
         if disk_state is None or disk_state.get("pid") == active_state.get("pid"):
             proc = proc or active_proc
             state = state or active_state
-
+    
     if state is None:
         _ACTIVE_CHILDREN.pop(key, None)
         if os.path.exists(state_path):
             remove_state(state_path)
         return None
-
+    
     if require_target_match and not _state_matches_target(
         state, expected_target, expected_project_dir
     ):
         return None
-
+    
     if not _state_matches_live_process(state, process=proc):
         _ACTIVE_CHILDREN.pop(key, None)
         remove_state(state_path)
         return None
-
+    
     pid = int(state["pid"])
     pgid = state.get("pgid")
     stopped = _terminate_process(
@@ -927,7 +927,7 @@ def launch(
     startup_timeout: float = 0.0,
 ) -> LaunchResult:
     """Launch ``kidiff`` detached, replacing any live previous launch for ``target``.
-
+    
     Parameters:
         target: Project directory, ``.kicad_pro``, ``.kicad_pcb`` or
             ``.kicad_sch`` path, or ``None`` to open kidiff's picker.
@@ -960,16 +960,16 @@ def launch(
             child exit. A non-zero exit raises :class:`LauncherError` with the
             captured log tail so GUI adapters can display startup errors.
     """
-
+    
     norm_target = normalize_target(target)
     project_dir = resolve_project_dir(norm_target)
     resolved_state_dir = resolve_state_dir(
         target=norm_target, state_dir=state_dir, create=True
     )
     state_path = os.path.join(resolved_state_dir, STATE_FILENAME)
-
+    
     resolved_port = effective_port(port=port, extra_args=extra_args)
-
+    
     replaced_pid = _stop_state_entry(
         state_path,
         expected_target=norm_target,
@@ -977,7 +977,7 @@ def launch(
         require_target_match=True,
         timeout=stop_timeout,
     )
-
+    
     should_check_port = (
         check_port
         and resolved_port > 0
@@ -990,7 +990,7 @@ def launch(
             port_free = not is_port_in_use(resolved_port)
         if not port_free:
             raise PortInUseError(resolved_port)
-
+    
     cmd = build_command(
         target=norm_target,
         python_executable=python_executable,
@@ -1002,9 +1002,9 @@ def launch(
     if watch_parent:
         child_env[PARENT_PID_ENV] = str(os.getpid())
     popen_kwargs = detach_popen_kwargs()
-
+    
     launch_cwd = os.fspath(cwd) if cwd is not None else project_dir
-
+    
     resolved_log_file = None  # type: Optional[str]
     log_handle = None
     try:
@@ -1027,7 +1027,7 @@ def launch(
                 "stdout": log_handle,
                 "stderr": subprocess.STDOUT,
             }
-
+        
         start_time = time.time()
         proc = subprocess.Popen(
             cmd,
@@ -1039,13 +1039,13 @@ def launch(
     finally:
         if log_handle is not None:
             log_handle.close()
-
+    
     proc_start, observed_pgid, _epoch = _get_process_identity(proc.pid)
     if os.name != "nt":
         pgid = observed_pgid if observed_pgid is not None else proc.pid
     else:
         pgid = None
-
+    
     state = {
         "pid": proc.pid,
         "pgid": pgid,
@@ -1060,7 +1060,7 @@ def launch(
     }
     write_state(state_path, state)
     _ACTIVE_CHILDREN[os.path.realpath(state_path)] = (proc, state)
-
+    
     if startup_timeout and startup_timeout > 0:
         early_exit_code = _wait_for_early_exit(proc, startup_timeout)
         if early_exit_code is not None:
@@ -1078,10 +1078,10 @@ def launch(
                         message, resolved_log_file
                     )
                 raise LauncherError(message)
-
+    
     if register_exit_cleanup:
         register_atexit_cleanup()
-
+    
     return LaunchResult(
         pid=proc.pid,
         command=tuple(cmd),
@@ -1104,12 +1104,12 @@ def stop(
     timeout: float = DEFAULT_STOP_TIMEOUT,
 ) -> bool:
     """Stop a launched ``kidiff`` child if it is still running. Idempotent.
-
+    
     Accepts a :class:`LaunchResult`, an explicit ``state_file`` path, or the
     ``target`` (and optional ``state_dir``) passed to :func:`launch`.
     Returns ``True`` when a live child was stopped, ``False`` otherwise.
     """
-
+    
     proc_hint = None
     if result is not None:
         state_path = result.state_file
@@ -1118,7 +1118,7 @@ def stop(
         state_path = os.path.abspath(os.path.expanduser(os.fspath(state_file)))
     else:
         state_path = state_file_path(target=normalize_target(target), state_dir=state_dir)
-
+    
     stopped_pid = _stop_state_entry(
         state_path,
         require_target_match=False,
@@ -1130,11 +1130,11 @@ def stop(
 
 def stop_all(timeout: float = DEFAULT_STOP_TIMEOUT) -> int:
     """Stop every live child tracked by this launcher in the current process.
-
+    
     Idempotent: safe to call repeatedly or from an ``atexit`` hook. Returns the
     number of live children that were stopped.
     """
-
+    
     stopped = 0
     for state_path in list(_ACTIVE_CHILDREN.keys()):
         if stop(state_file=state_path, timeout=timeout):
@@ -1144,11 +1144,11 @@ def stop_all(timeout: float = DEFAULT_STOP_TIMEOUT) -> int:
 
 def register_atexit_cleanup() -> bool:
     """Register :func:`stop_all` with ``atexit`` at most once.
-
+    
     Returns ``True`` on the call that registers the handler and ``False`` on
     subsequent calls.
     """
-
+    
     global _ATEXIT_REGISTERED
     if _ATEXIT_REGISTERED:
         return False
@@ -1163,15 +1163,15 @@ def start_parent_watchdog(
     exit_func=None,
 ):
     """Exit the current child process when its launcher parent exits.
-
+    
     The launcher passes its PID in ``KIDIFF_PARENT_PID`` for detached launches
     whose host may terminate without running Python ``atexit`` handlers (KiCad's
     embedded Python is one). A daemon thread watches the parent and calls
     ``exit_func`` (``os._exit(0)`` by default) when it is gone.
-
+    
     Returns the watchdog thread, or ``None`` when no parent PID was requested.
     """
-
+    
     if parent_pid is None:
         raw_pid = os.environ.get(PARENT_PID_ENV)
         if not raw_pid:
@@ -1180,14 +1180,14 @@ def start_parent_watchdog(
             parent_pid = int(raw_pid)
         except (TypeError, ValueError):
             return None
-
+    
     if parent_pid <= 0 or parent_pid == os.getpid():
         return None
-
+    
     if exit_func is None:
         def exit_func():
             os._exit(0)
-
+    
     def watch():
         if os.name == "nt":
             _wait_for_windows_parent(parent_pid, poll_interval)
@@ -1203,7 +1203,7 @@ def start_parent_watchdog(
                     break
                 time.sleep(max(0.05, poll_interval))
         exit_func()
-
+    
     thread = threading.Thread(
         target=watch, name="kidiff-parent-watch", daemon=True
     )
@@ -1213,7 +1213,7 @@ def start_parent_watchdog(
 
 def _wait_for_windows_parent(parent_pid: int, poll_interval: float) -> None:
     """Block until the Windows parent process exits (or cannot be opened)."""
-
+    
     try:
         kernel32 = ctypes.windll.kernel32
         synchronize = 0x00100000

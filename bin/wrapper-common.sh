@@ -70,12 +70,12 @@ windows_to_unix_path()
 	local path="$1"
 	local drive
 	local rest
-
+	
 	if command -v cygpath >/dev/null 2>&1; then
 		cygpath -u "${path}"
 		return
 	fi
-
+	
 	case "${path}" in
 		[A-Za-z]:\\*|[A-Za-z]:/*)
 			drive="$(printf '%s' "${path%%:*}" | tr '[:upper:]' '[:lower:]')"
@@ -99,22 +99,22 @@ find_kicad_python_windows()
 	local version
 	local candidate
 	local roots=()
-
+	
 	program_files="$(windows_env_value ProgramFiles)"
 	[[ -n "${program_files}" ]] || program_files='C:\Program Files'
 	program_files_x86="$(windows_env_value 'ProgramFiles(x86)')"
 	[[ -n "${program_files_x86}" ]] || program_files_x86='C:\Program Files (x86)'
-
+	
 	roots=(
 		"$(windows_to_unix_path "${program_files}")"
 		"$(windows_to_unix_path "${program_files_x86}")"
 	)
-
+	
 	local_app_data="$(windows_env_value LOCALAPPDATA)"
 	if [[ -n "${local_app_data}" ]]; then
 		roots+=("$(windows_to_unix_path "${local_app_data}")/Programs")
 	fi
-
+	
 	for root in "${roots[@]}"; do
 		kicad_root="${root%/}/KiCad"
 		candidate="${kicad_root}/bin/python.exe"
@@ -130,7 +130,7 @@ find_kicad_python_windows()
 			fi
 		done
 	done
-
+	
 	return 1
 }
 
@@ -178,7 +178,7 @@ select_kicad_python()
 			KIDIFF_PYTHON=$(find_kicad_python_linux "${modules}")
 			;;
 	esac
-
+	
 	if [[ -z "${KIDIFF_PYTHON}" ]]; then
 		case "$(uname -s)" in
 			Darwin)

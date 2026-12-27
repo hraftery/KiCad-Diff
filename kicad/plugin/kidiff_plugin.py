@@ -47,7 +47,7 @@ except ImportError:  # loaded as a top-level module in source-checkout tests
 
 def _load_launcher():
     """Import the shared launcher bundled inside this plugin package."""
-
+    
     if __package__:
         try:
             from .kidiff import launcher as launcher_module
@@ -66,7 +66,7 @@ def _load_launcher():
 
 def _show_error(message, title="KiCad Diff"):
     """Show a launch error without importing wx until a failure happens."""
-
+    
     print(message, file=sys.stderr)
     try:
         import wx
@@ -89,11 +89,11 @@ def _module_available(name):
 
 def _missing_prerequisites(launcher_module):
     """Return human-readable names of missing required background tools."""
-
+    
     missing = []
     if not _module_available("wx"):
         missing.append("wxPython (wx)")
-
+    
     tool_paths_module = getattr(launcher_module, "tool_paths", None)
     find_kicad_cli = getattr(tool_paths_module, "find_kicad_cli", None)
     if callable(find_kicad_cli):
@@ -108,11 +108,11 @@ def _missing_prerequisites(launcher_module):
 
 def _confirm_unsaved_changes(context):
     """Warn that the diff uses the on-disk board, with an option to cancel."""
-
+    
     warning = context.unsaved_warning
     if not warning:
         return True
-
+    
     print(warning, file=sys.stderr)
     try:
         import wx
@@ -130,19 +130,19 @@ def _confirm_unsaved_changes(context):
 
 
 class KidiffPlugin(pcbnew.ActionPlugin):
-
+    
     def defaults(self):
         self.name = "KiCad Diff (kidiff)"
         self.category = "Revision"
         self.description = "Kicad PCB Layout Diff"
         self.show_toolbar_button = True
         self.icon_file_name = os.path.join(os.path.dirname(__file__), "./kidiff.png")
-
+    
     def Run(self):
         context = collect_editor_context(pcbnew)
         if context.unsaved_changes and not _confirm_unsaved_changes(context):
             return None
-
+        
         script_path = bundled_kidiff_script(__file__)
         if not os.path.isfile(script_path):
             _show_error(
@@ -151,7 +151,7 @@ class KidiffPlugin(pcbnew.ActionPlugin):
                 "KiCad Diff - Installation Error",
             )
             return None
-
+        
         try:
             launcher_module = _load_launcher()
         except Exception as error:
@@ -160,7 +160,7 @@ class KidiffPlugin(pcbnew.ActionPlugin):
                 "KiCad Diff - Installation Error",
             )
             return None
-
+        
         missing = _missing_prerequisites(launcher_module)
         if missing:
             _show_error(
@@ -169,7 +169,7 @@ class KidiffPlugin(pcbnew.ActionPlugin):
                 "KiCad Diff - Missing Prerequisite",
             )
             return None
-
+        
         try:
             result = launcher_module.launch(
                 target=context.target,

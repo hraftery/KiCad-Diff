@@ -33,6 +33,7 @@
 
 ## Conventions
 
+- Preserve indentation on blank/empty lines: do not normalize whitespace-only lines to zero-width.
 - Python: 4-space indentation, `snake_case`, `str.format()`; SCM adapters are static-method containers.
 - Use `settings.run_cmd(cwd, [args...])` instead of raw `subprocess` so verbosity and logging stay consistent.
 - Keep SCM commands relative to the repo/project directories, and support both repository roots and nested KiCad project directories.
