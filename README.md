@@ -48,9 +48,9 @@ Schematic Editor plugin support.
 
 See [plugin.md](docs/plugin.md) for details on the plugin design.
 
-## Instructions
+# Instructions
 
-### Dependencies
+## Dependencies
 
 - KiCad 7 or later
   - Python 3.7 or later
@@ -58,7 +58,7 @@ See [plugin.md](docs/plugin.md) for details on the plugin design.
   - `wxPython` (for the revision picker ui)
 - A version control tool like Git, Fossil or Subversion.
 
-#### Installing Python dependencies
+### Installing Python dependencies
 
 By default, a KiCad install includes the Python, `pcbnew` and `wxPython` dependencies, so there is
 nothing more to be done. Technically KiCad [supports Python 3.6](https://gitlab.com/kicad/code/kicad/-/blob/1ed62b5336bb1915348f6e3bf1c2b564a0921b46/CMakeLists.txt#L984), but is typically [bundled with Python 3.8](https://gitlab.com/kicad/packaging/kicad-mac-builder/-/blob/702eca9a25419af83278914433dc77931c1d40da/kicad-mac-builder/CMakeLists.txt#L46) or later. This project uses features (eg. `subprocess` and `dataclasses`) that require at least Python 3.7.
@@ -76,7 +76,7 @@ Or on Ubuntu, install it with:
 sudo apt install python3-wxgtk4.0
 ```
 
-### KiCad tool discovery
+## KiCad tool discovery
 
 KiCad-Diff creates diffs based on exports from the KiCad design files. Board exports are made
 with the Python library `pcbnew`, while schematic exports are generated using KiCad's `kicad-cli`.
@@ -97,9 +97,9 @@ with PCB-only output.
 
 See [Entrypoints](#entrypoints) for more information.
 
-## Usage
+# Usage
 
-### Installing the KiCad plugin
+## Installing the KiCad plugin
 
 In KiCad 7-10, open the Plugin and Content Manager and add the KiCad-Diff 2 package
 repository URL:
@@ -114,7 +114,7 @@ A new KiCad-Diff toolbar button will appear in the PCB Editor. Click it to run
 KiCad-Diff on the open project (board and schematic). Save the project files before
 running to ensure KiCad-Diff sees the latest copy.
 
-### Running from the command line
+## Running from the command line
 
 1. Clone or download the [KiCad-Diff repository](https://github.com/hraftery/KiCad-Diff).
 1. Add the `bin` folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be
@@ -176,7 +176,7 @@ kidiff led_test.kicad_pcb --scm fossil
 kidiff led_test.kicad_pcb -a 1 -b 3 -s svn
 ```
 
-## Troubleshooting
+# Troubleshooting
 
 There should be some output in the launch terminal. Please copy this and include it in any issues posted. If the program is not working, please check that you can run the `plot_kicad_pcb` routine directly by invoking it from the command line and passing the name of the `*.kicad_pcb` file.
 
