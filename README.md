@@ -213,10 +213,13 @@ The PCB Editor plugin launches the bundled `kidiff/kidiff.py` through
 `kidiff/launcher.py` with KiCad's own Python, so no `kidiff` command needs to
 be on `PATH`. KiCad's embedded Python can report the KiCad GUI executable as
 `sys.executable`; the launcher resolves the real runtime Python from the
-embedded prefix/app bundle before spawning. Each click launches the
-project-scoped diff; a saved board's matching project, board and schematics
-are used, and unsaved board edits show a warning because the diff reads files
-from disk.
+embedded prefix/app bundle before spawning. The launch environment captures the
+user's login-shell `PATH` (for example by briefly running `zsh -ilc`, cached
+per session) because a Finder-launched KiCad lacks the shell `PATH` that
+locates SCM tools like `svn` and Homebrew tools. Each click launches the project-scoped diff; a saved board's
+matching project, board and schematics are used, and unsaved board edits show
+a warning because the diff reads files from disk. If the background process
+exits immediately, the plugin shows its log tail instead of failing silently.
 
 ## Entrypoints
 

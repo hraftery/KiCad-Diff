@@ -4,18 +4,21 @@ These run without wxPython or pcbnew so they stay in the fast suite.
 """
 
 import os
+import shutil
 import stat
 import subprocess
 import sys
+import time
 
 import settings
 import tool_paths
 import system_helpers as helpers
 
 
-def test_test_helpers_share_the_production_discovery():
+def test_test_helpers_share_the_production_discovery(monkeypatch):
     """The test oracle and production code must resolve KiCad the same way."""
 
+    monkeypatch.setattr(tool_paths, "_captured_shell_path", lambda env=None: ())
     assert helpers.find_kicad_cli is tool_paths.find_kicad_cli
     assert helpers.find_kicad_python is tool_paths.find_kicad_python
     assert helpers.build_kidiff_env(kicad_cli="/x/bin/kicad-cli")["PATH"].split(
@@ -46,7 +49,8 @@ def test_settings_uses_tool_paths_and_bundled_plot_script():
     assert not hasattr(settings, "pcb_plot_prog")
 
 
-def test_build_kidiff_env_prepends_kicad_bin_and_preserves_environment():
+def test_build_kidiff_env_prepends_kicad_bin_and_preserves_environment(monkeypatch):
+    monkeypatch.setattr(tool_paths, "_captured_shell_path", lambda env=None: ())
     original = {
         "PATH": "/usr/bin:/bin",
         "KIPRJMOD": "/work/project",
@@ -70,13 +74,15 @@ def test_build_kidiff_env_prepends_kicad_bin_and_preserves_environment():
 
 def test_build_kidiff_env_without_kicad_keeps_existing_path(monkeypatch):
     monkeypatch.setattr(tool_paths, "find_kicad_cli", lambda: None)
+    monkeypatch.setattr(tool_paths, "_captured_shell_path", lambda env=None: ())
 
     child = tool_paths.build_kidiff_env(env={"PATH": "/usr/bin", "KIPRJMOD": "/p"})
 
     assert child == {"PATH": "/usr/bin", "KIPRJMOD": "/p"}
 
 
-def test_build_kidiff_env_sets_path_when_missing():
+def test_build_kidiff_env_sets_path_when_missing(monkeypatch):
+    monkeypatch.setattr(tool_paths, "_captured_shell_path", lambda env=None: ())
     child = tool_paths.build_kidiff_env(
         kicad_cli="/opt/kicad/bin/kicad-cli", env={}
     )
@@ -85,6 +91,7 @@ def test_build_kidiff_env_sets_path_when_missing():
 
 
 def test_build_kidiff_env_strips_macos_pyvenv_launcher(monkeypatch):
+    monkeypatch.setattr(tool_paths, "_captured_shell_path", lambda env=None: ())
     child = tool_paths.build_kidiff_env(
         kicad_cli="/opt/kicad/bin/kicad-cli",
         env={
@@ -95,6 +102,152 @@ def test_build_kidiff_env_strips_macos_pyvenv_launcher(monkeypatch):
 
     assert "__PYVENV_LAUNCHER__" not in child
     assert child["PATH"].split(os.pathsep)[0] == "/opt/kicad/bin"
+
+
+def _make_fake_tool_dir(tmp_path):
+    tool_dir = tmp_path / "homebrew-bin"
+    tool_dir.mkdir()
+    tool = tool_dir / ("svn.exe" if os.name == "nt" else "svn")
+    tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    if os.name != "nt":
+        tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+    return tool_dir, tool
+
+
+def test_build_kidiff_env_adds_captured_shell_path_for_gui_launches(
+    tmp_path, monkeypatch
+):
+    tool_dir, tool = _make_fake_tool_dir(tmp_path)
+    monkeypatch.setattr(
+        tool_paths, "_captured_shell_path", lambda env=None: (str(tool_dir),)
+    )
+
+    child = tool_paths.build_kidiff_env(
+        kicad_cli="/opt/kicad/bin/kicad-cli",
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+    )
+
+    entries = child["PATH"].split(os.pathsep)
+    assert entries == [
+        "/opt/kicad/bin",
+        str(tool_dir),
+        "/usr/bin",
+        "/bin",
+    ]
+    assert shutil.which("svn", path=child["PATH"]) == str(tool)
+
+
+def test_build_kidiff_env_does_not_duplicate_captured_shell_path(
+    tmp_path, monkeypatch
+):
+    tool_dir, _tool = _make_fake_tool_dir(tmp_path)
+    monkeypatch.setattr(
+        tool_paths, "_captured_shell_path", lambda env=None: (str(tool_dir),)
+    )
+    existing_path = os.pathsep.join(["/usr/bin", str(tool_dir), "/bin"])
+
+    child = tool_paths.build_kidiff_env(
+        kicad_cli="/opt/kicad/bin/kicad-cli",
+        env={"PATH": existing_path},
+    )
+
+    assert child["PATH"].split(os.pathsep) == [
+        "/opt/kicad/bin",
+        "/usr/bin",
+        str(tool_dir),
+        "/bin",
+    ]
+
+
+def _write_fake_shell(tmp_path, body):
+    shell = tmp_path / "fake-shell"
+    shell.write_text(body, encoding="utf-8")
+    shell.chmod(shell.stat().st_mode | stat.S_IXUSR)
+    return shell
+
+
+def test_capture_shell_path_reads_path_from_user_shell(tmp_path):
+    shell = _write_fake_shell(
+        tmp_path,
+        "#!/bin/sh\n"
+        "echo 'profile noise'\n"
+        "echo 'profile warning' >&2\n"
+        "PATH=\"$KIDIFF_TEST_PATH\"\n"
+        "export PATH\n"
+        "/bin/sh -c \"$2\"\n"
+        "echo 'trailing noise'\n",
+    )
+
+    captured = tool_paths.capture_shell_path(
+        env={
+            "SHELL": str(shell),
+            "HOME": str(tmp_path),
+            "KIDIFF_TEST_PATH": "/opt/homebrew/bin:/tmp/tool bin/bin:/usr/bin",
+        },
+        timeout=3.0,
+    )
+
+    assert captured == "/opt/homebrew/bin:/tmp/tool bin/bin:/usr/bin"
+
+
+def test_capture_shell_path_times_out_and_kills_probe(tmp_path):
+    shell = _write_fake_shell(tmp_path, "#!/bin/sh\nsleep 10\n")
+    started = time.monotonic()
+
+    captured = tool_paths.capture_shell_path(
+        env={"SHELL": str(shell)}, timeout=0.1
+    )
+
+    assert captured is None
+    assert time.monotonic() - started < 2.0
+
+
+def test_capture_shell_path_rejects_shell_without_markers(tmp_path):
+    shell = _write_fake_shell(tmp_path, "#!/bin/sh\necho 'no markers here'\n")
+
+    assert (
+        tool_paths.capture_shell_path(env={"SHELL": str(shell)}, timeout=2.0)
+        is None
+    )
+
+
+def test_captured_shell_path_caches_result_per_session(tmp_path, monkeypatch):
+    shell = _write_fake_shell(tmp_path, "#!/bin/sh\nexit 0\n")
+    calls = []
+
+    def fake_capture(env=None):
+        calls.append(env.get("SHELL"))
+        return "/opt/homebrew/bin:/usr/bin"
+
+    monkeypatch.setattr(tool_paths, "_shell_path_cache", {})
+    monkeypatch.setattr(tool_paths, "capture_shell_path", fake_capture)
+    env = {
+        "SHELL": str(shell),
+        "HOME": str(tmp_path),
+        "USER": "tester",
+    }
+
+    first = tool_paths._captured_shell_path(env)
+    second = tool_paths._captured_shell_path(env)
+
+    assert first == ("/opt/homebrew/bin", "/usr/bin")
+    assert second == first
+    assert calls == [str(shell)]
+
+
+def test_user_shell_prefers_env_shell_and_fish_probe_command(tmp_path):
+    shell = _write_fake_shell(tmp_path, "#!/bin/sh\nexit 0\n")
+
+    assert tool_paths._user_shell({"SHELL": str(shell)}) == str(shell)
+    assert tool_paths._shell_probe_argv("/bin/zsh") == [
+        "/bin/zsh",
+        "-ilc",
+        "printf '%s\\n' '__KIDIFF_SHELL_PATH_BEGIN__' \"$PATH\" "
+        "'__KIDIFF_SHELL_PATH_END__'",
+    ]
+    fish_argv = tool_paths._shell_probe_argv("/usr/local/bin/fish")
+    assert fish_argv[:4] == ["/usr/local/bin/fish", "-l", "-i", "-c"]
+    assert "string join : $PATH" in fish_argv[-1]
 
 
 def _mock_runtime_prefix(tmp_path):

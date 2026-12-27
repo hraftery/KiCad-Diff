@@ -181,7 +181,12 @@ def test_effective_port_parsing():
     assert launcher.effective_port(extra_args=["-p9204"]) == 9204
 
 
-def test_build_env_delegates_to_tool_paths():
+def test_build_env_delegates_to_tool_paths(monkeypatch):
+    monkeypatch.setattr(
+        tool_paths,
+        "_captured_shell_path",
+        lambda env=None: ("/captured/bin",),
+    )
     base = {"PATH": "/usr/bin", "KIPRJMOD": "/projects/amp", "KICAD_USER": "1"}
     env = launcher.build_env(
         kicad_cli="/opt/kicad/bin/kicad-cli",
@@ -194,7 +199,12 @@ def test_build_env_delegates_to_tool_paths():
         helper_dir="/plugin/bin",
         env=base,
     )
-    assert env["PATH"].split(os.pathsep)[:2] == ["/opt/kicad/bin", "/plugin/bin"]
+    assert env["PATH"].split(os.pathsep) == [
+        "/opt/kicad/bin",
+        "/plugin/bin",
+        "/captured/bin",
+        "/usr/bin",
+    ]
     assert env["KIPRJMOD"] == "/projects/amp"
     assert base["PATH"] == "/usr/bin"
 
@@ -295,6 +305,55 @@ def test_launch_detached_records_state_env_and_log_without_pipes(tmp_path):
     assert not os.path.exists(result.state_file)
     # Idempotent second stop.
     assert launcher.stop(result=result) is False
+
+
+def test_launch_startup_timeout_reports_immediate_failure(tmp_path):
+    project_dir = tmp_path / "startup_fail"
+    project_dir.mkdir()
+    failing_script = tmp_path / "failing_kidiff.py"
+    failing_script.write_text(
+        "import sys\n"
+        "print('startup diagnostic detail', file=sys.stderr)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(launcher.LauncherError) as excinfo:
+        launcher.launch(
+            target=str(project_dir),
+            kidiff_script=str(failing_script),
+            check_port=False,
+            startup_timeout=2.0,
+        )
+
+    message = str(excinfo.value)
+    assert "exited immediately" in message
+    assert "exit code 1" in message
+    assert "startup diagnostic detail" in message
+    assert not os.path.exists(launcher.state_file_path(str(project_dir)))
+
+
+def test_launch_startup_timeout_accepts_live_child(tmp_path):
+    project_dir = tmp_path / "startup_live"
+    project_dir.mkdir()
+    stub = _write_stub_server(tmp_path / "stub_live.py")
+    ready_file = tmp_path / "ready_live.json"
+    port = _free_port()
+    env = dict(os.environ)
+    env["KIDIFF_TEST_READY_FILE"] = str(ready_file)
+
+    result = launcher.launch(
+        target=str(project_dir),
+        kidiff_script=str(stub),
+        port=port,
+        env=env,
+        startup_timeout=0.2,
+    )
+
+    assert _wait_until(ready_file.exists)
+    assert result.process is not None
+    assert result.process.poll() is None
+    assert launcher.stop(result=result) is True
 
 
 def test_unscoped_launch_omits_target_and_uses_state_dir(tmp_path):

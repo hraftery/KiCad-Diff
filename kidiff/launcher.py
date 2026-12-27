@@ -385,6 +385,39 @@ def _wait_for_port_free(port: int, timeout: float = PORT_RELEASE_WAIT) -> bool:
     return False
 
 
+def read_log_tail(log_file: Optional[str], max_bytes: int = 4096) -> str:
+    """Return the end of a launcher log file, or an empty string if unreadable."""
+
+    if not log_file:
+        return ""
+    try:
+        with open(log_file, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - max_bytes))
+            data = handle.read()
+    except OSError:
+        return ""
+    return data.decode("utf-8", errors="replace").strip()
+
+
+def _wait_for_early_exit(
+    process: subprocess.Popen, timeout: float
+) -> Optional[int]:
+    """Wait briefly for a newly started child to exit; return its code or None."""
+
+    if timeout <= 0:
+        return None
+    deadline = time.monotonic() + timeout
+    while True:
+        exit_code = process.poll()
+        if exit_code is not None:
+            return exit_code
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.05)
+
+
 def read_state(state_path: str) -> Optional[Dict[str, object]]:
     """Read and validate a launcher state file, returning ``None`` if absent/invalid."""
 
@@ -888,6 +921,7 @@ def launch(
     check_port: bool = True,
     stop_timeout: float = DEFAULT_STOP_TIMEOUT,
     register_exit_cleanup: bool = False,
+    startup_timeout: float = 0.0,
 ) -> LaunchResult:
     """Launch ``kidiff`` detached, replacing any live previous launch for ``target``.
 
@@ -916,6 +950,9 @@ def launch(
         stop_timeout: Seconds to wait for a previous launch to exit cleanly.
         register_exit_cleanup: When ``True``, register ``stop_all`` with
             ``atexit`` once so launched children stop on host exit.
+        startup_timeout: When positive, wait this many seconds for an immediate
+            child exit. A non-zero exit raises :class:`LauncherError` with the
+            captured log tail so GUI adapters can display startup errors.
     """
 
     norm_target = normalize_target(target)
@@ -1015,6 +1052,24 @@ def launch(
     }
     write_state(state_path, state)
     _ACTIVE_CHILDREN[os.path.realpath(state_path)] = (proc, state)
+
+    if startup_timeout and startup_timeout > 0:
+        early_exit_code = _wait_for_early_exit(proc, startup_timeout)
+        if early_exit_code is not None:
+            _ACTIVE_CHILDREN.pop(os.path.realpath(state_path), None)
+            remove_state(state_path)
+            if early_exit_code != 0:
+                detail = read_log_tail(resolved_log_file)
+                message = "KiCad Diff exited immediately (exit code {}).".format(
+                    early_exit_code
+                )
+                if detail:
+                    message = "{}\n\n{}".format(message, detail)
+                elif resolved_log_file:
+                    message = "{}\n\nSee log: {}".format(
+                        message, resolved_log_file
+                    )
+                raise LauncherError(message)
 
     if register_exit_cleanup:
         register_atexit_cleanup()

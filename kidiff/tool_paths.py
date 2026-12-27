@@ -13,6 +13,8 @@ import glob
 import importlib.util
 import os
 import shutil
+import signal
+import subprocess
 import sys
 
 
@@ -297,16 +299,166 @@ def resolve_python_executable(python_executable=None):
     return getattr(sys, "executable", "")
 
 
-def build_kidiff_env(kicad_cli=None, helper_dir=None, env=None):
-    """Return an environment for launching kidiff outside a login shell.
+_SHELL_PATH_BEGIN = "__KIDIFF_SHELL_PATH_BEGIN__"
+_SHELL_PATH_END = "__KIDIFF_SHELL_PATH_END__"
+_SHELL_PATH_TIMEOUT = 5.0
+_shell_path_cache = {}
 
-    The existing environment is copied unchanged, so KIPRJMOD, the user's
-    KiCad variables and user-installed SCM tools on PATH remain visible. Only
-    PATH is extended: KiCad's binary directory (the directory containing
-    kicad-cli) and an optional bundled helper directory are prepended.
-    ``__PYVENV_LAUNCHER__`` is removed because macOS Python uses it to replace
-    ``sys.executable`` with the host app launcher, which would make child
-    ``kidiff`` runs launch KiCad again.
+
+def _user_shell(env=None):
+    """Return the user's executable login shell, or None if none is found."""
+
+    if env is None:
+        env = os.environ
+
+    candidates = []
+    env_shell = env.get("SHELL")
+    if env_shell:
+        candidates.append(env_shell)
+
+    try:
+        import pwd
+
+        candidates.append(pwd.getpwuid(os.getuid()).pw_shell)
+    except (ImportError, KeyError, OSError):
+        pass
+
+    if sys.platform == "darwin":
+        candidates.extend(("/bin/zsh", "/bin/bash"))
+    candidates.append("/bin/sh")
+
+    seen = set()
+    for candidate in candidates:
+        if not candidate or candidate in seen:
+            continue
+        seen.add(candidate)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _shell_probe_argv(shell):
+    """Return the shell invocation and markers used to print its PATH."""
+
+    shell_name = os.path.basename(shell).lower()
+    if shell_name == "fish":
+        command = "printf '%s\\n' '{}' (string join : $PATH) '{}'".format(
+            _SHELL_PATH_BEGIN, _SHELL_PATH_END
+        )
+        return [shell, "-l", "-i", "-c", command]
+    command = "printf '%s\\n' '{}' \"$PATH\" '{}'".format(
+        _SHELL_PATH_BEGIN, _SHELL_PATH_END
+    )
+    return [shell, "-ilc", command]
+
+
+def _kill_probe_process(process):
+    if os.name != "nt":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass
+    try:
+        process.communicate(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        if process.stdout is not None:
+            process.stdout.close()
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            pass
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def capture_shell_path(env=None, timeout=_SHELL_PATH_TIMEOUT):
+    """Return the PATH reported by the user's login/interactive shell.
+
+    GUI-launched KiCad inherits a minimal PATH, not the PATH set up by the
+    user's shell rc files. Ask the user's own shell for its PATH instead of
+    guessing where tools (git, svn, fossil, Homebrew, ...) are installed.
+    Returns None on Windows, when no usable shell is available, when the
+    shell does not emit the delimiter markers, or when it times out.
+    """
+
+    if os.name == "nt":
+        return None
+
+    if env is None:
+        env = os.environ
+
+    shell = _user_shell(env)
+    if not shell:
+        return None
+
+    probe_env = dict(env)
+    probe_env.pop("__PYVENV_LAUNCHER__", None)
+
+    popen_kwargs = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.DEVNULL,
+        "env": probe_env,
+        "start_new_session": True,
+    }
+    try:
+        process = subprocess.Popen(_shell_probe_argv(shell), **popen_kwargs)
+    except OSError:
+        return None
+
+    try:
+        stdout, _stderr = process.communicate(timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        _kill_probe_process(process)
+        return None
+
+    lines = stdout.decode("utf-8", errors="replace").splitlines()
+    try:
+        start = lines.index(_SHELL_PATH_BEGIN) + 1
+        end = lines.index(_SHELL_PATH_END, start)
+    except ValueError:
+        return None
+
+    value = "\n".join(lines[start:end]).strip()
+    if not value or "\x00" in value:
+        return None
+    return value
+
+
+def _captured_shell_path(env=None):
+    """Return PATH entries captured from the user's shell (cached per session)."""
+
+    if os.name == "nt":
+        return ()
+    if env is None:
+        env = os.environ
+    shell = _user_shell(env)
+    if not shell:
+        return ()
+    key = (shell, env.get("HOME"), env.get("USER"), env.get("USERNAME"))
+    if key not in _shell_path_cache:
+        captured = capture_shell_path(env) or ""
+        _shell_path_cache[key] = tuple(
+            entry for entry in captured.split(os.pathsep) if entry
+        )
+    return _shell_path_cache[key]
+
+
+def build_kidiff_env(kicad_cli=None, helper_dir=None, env=None):
+    """Return an environment for launching kidiff outside a terminal.
+
+    The existing environment is copied unchanged, so KIPRJMOD and the user's
+    KiCad variables remain intact. PATH starts with KiCad's binary directory
+    and an optional bundled helper directory, followed by entries captured
+    from the user's login shell (because Finder/desktop launches do not inherit
+    the shell PATH), then the existing PATH. Entries already in the existing
+    PATH are not duplicated. ``__PYVENV_LAUNCHER__`` is removed because macOS
+    Python uses it to replace ``sys.executable`` with the host app launcher,
+    which would make child ``kidiff`` runs launch KiCad again.
     """
 
     child_env = dict(os.environ if env is None else env)
@@ -316,15 +468,40 @@ def build_kidiff_env(kicad_cli=None, helper_dir=None, env=None):
         kicad_cli = find_kicad_cli()
 
     path_parts = []
-    if kicad_cli:
-        path_parts.append(os.path.dirname(kicad_cli))
-    if helper_dir:
-        path_parts.append(helper_dir)
+    prepared_keys = set()
 
+    def _append_directory(directory):
+        if not directory:
+            return
+        key = os.path.normcase(os.path.normpath(directory))
+        if key in prepared_keys:
+            return
+        prepared_keys.add(key)
+        path_parts.append(directory)
+
+    if kicad_cli:
+        _append_directory(os.path.dirname(kicad_cli))
+    if helper_dir:
+        _append_directory(os.fspath(helper_dir))
+
+    existing_path = child_env.get("PATH")
+    existing_entries = []
+    if existing_path:
+        existing_entries = [
+            entry for entry in existing_path.split(os.pathsep) if entry
+        ]
+    existing_keys = {
+        os.path.normcase(os.path.normpath(entry)) for entry in existing_entries
+    }
+
+    for tool_dir in _captured_shell_path(child_env):
+        if os.path.normcase(os.path.normpath(tool_dir)) in existing_keys:
+            continue
+        _append_directory(tool_dir)
+
+    if existing_path:
+        path_parts.append(existing_path)
     if path_parts:
-        existing_path = child_env.get("PATH")
-        if existing_path:
-            path_parts.append(existing_path)
         child_env["PATH"] = os.pathsep.join(path_parts)
 
     return child_env

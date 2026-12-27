@@ -17,6 +17,10 @@ import sys
 
 import pcbnew
 
+# Wait briefly after spawning so immediate failures (missing SCM tool, etc.)
+# can be shown in a dialog instead of disappearing into the log file.
+_STARTUP_FAILURE_TIMEOUT = 1.5
+
 try:
     from .kicad_context import (
         EditorContext,
@@ -168,6 +172,7 @@ class KidiffPlugin(pcbnew.ActionPlugin):
                 python_executable=sys.executable,
                 kidiff_script=script_path,
                 register_exit_cleanup=True,
+                startup_timeout=_STARTUP_FAILURE_TIMEOUT,
             )
         except Exception as error:
             title = "KiCad Diff - Launch Error"
@@ -181,5 +186,8 @@ class KidiffPlugin(pcbnew.ActionPlugin):
             return None
 
         log_file = result.log_file or result.state_file
-        print("KiCad Diff launched (pid={}). Log: {}".format(result.pid, log_file))
+        print(
+            "KiCad Diff launched (pid={}). Log: {}".format(result.pid, log_file),
+            flush=True,
+        )
         return result
