@@ -15,7 +15,7 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 DETACHED_PROCESS = 0x00000008
 
 
-class kidiff(pcbnew.ActionPlugin):
+class KidiffPlugin(pcbnew.ActionPlugin):
 
     process = []
 
@@ -64,6 +64,3 @@ class kidiff(pcbnew.ActionPlugin):
                     print("Terminating kidiff process (pid={})".format(p.pid))
                     os.killpg(os.getpgid(p.pid), signal.SIGTERM)
                 self.process.remove(p)
-
-
-kidiff().register()

@@ -1,35 +1,45 @@
 {
-    "$schema": "https://go.kicad.org/pcm/schemas/v1",
-    "name": "KiCad Diff",
-    "description": "Kicad PCB Visual Diff.",
-    "description_full": "Visual diff for Kicad layouts for projects versioned with Git, SVN or Fossil",
-    "identifier": "com.github.Gasman2014.KiCad-Diff",
+    "$schema": "https://go.kicad.org/pcm/schemas/v2",
+    "name": "KiCad Diff 2",
+    "description": "Visual diff of KiCad PCB layouts and schematic sheets across Git, Subversion or Fossil revisions.",
+    "description_full": "KiCad Diff 2 compares two revisions of a KiCad project held in Git, Subversion or Fossil. A gallery of visual diffs highlights changed items using colour, and tables show the non-visual differences in board layers, schematic sheets and project configuration.\n\nIn KiCad 7-10 the toolbar button appears in the PCB Editor and launches a project-scoped diff covering the board layers and every schematic sheet. The standalone CLI also accepts a project directory or .kicad_pro file, or just a .kicad_pcb (board only) or .kicad_sch (schematic only).",
+    "identifier": "com.github.hraftery.KiCad-Diff2",
     "type": "plugin",
     "author": {
-        "name": "John (Gasman2014)",
+        "name": "Heath Raftery",
         "contact": {
-            "web": "https://github.com/Gasman2014"
+            "web": "https://github.com/hraftery"
         }
     },
     "maintainer": {
-        "name": "Leandro Heck",
+        "name": "Heath Raftery",
         "contact": {
-            "web": "https://github.com/leoheck/kidiff"
+            "web": "https://github.com/hraftery"
         }
     },
     "license": "MIT",
     "resources": {
-        "homepage": "https://github.com/Gasman2014/KiCad-Diff"
+        "homepage": "https://github.com/hraftery/KiCad-Diff",
+        "repository": "https://github.com/hraftery/KiCad-Diff",
+        "issues": "https://github.com/hraftery/KiCad-Diff/issues"
     },
+    "tags": [
+        "diff",
+        "git",
+        "svn",
+        "fossil"
+    ],
     "versions": [
         {
-            "version": "1.0.0",
-            "status": "stable",
-            "kicad_version": "6.00",
-            "download_sha256": "720293bd9bfa95996246bcbb83ad2fc71ab495c8c7dd289ce6a01dd77580eb5f",
-            "download_size": 10129126,
-            "download_url": "https://github.com/Gasman2014/KiCad-Diff/archive/refs/tags/1.1.0.zip",
-            "install_size": 21890203
+            "version": "0.0.2",
+            "status": "development",
+            "kicad_version": "7.0",
+            "kicad_version_max": "10.0",
+            "runtime": "swig",
+            "platforms": [
+                "macos",
+                "linux"
+            ]
         }
     ]
 }
