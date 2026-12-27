@@ -84,6 +84,80 @@ def test_build_kidiff_env_sets_path_when_missing():
     assert child["PATH"] == "/opt/kicad/bin"
 
 
+def test_build_kidiff_env_strips_macos_pyvenv_launcher(monkeypatch):
+    child = tool_paths.build_kidiff_env(
+        kicad_cli="/opt/kicad/bin/kicad-cli",
+        env={
+            "PATH": "/usr/bin",
+            "__PYVENV_LAUNCHER__": "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad",
+        },
+    )
+
+    assert "__PYVENV_LAUNCHER__" not in child
+    assert child["PATH"].split(os.pathsep)[0] == "/opt/kicad/bin"
+
+
+def _mock_runtime_prefix(tmp_path):
+    prefix = tmp_path / "python_runtime"
+    python_dir = prefix / "bin"
+    python_dir.mkdir(parents=True)
+    python_exe = python_dir / ("python.exe" if os.name == "nt" else "python3")
+    python_exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    if os.name != "nt":
+        python_exe.chmod(python_exe.stat().st_mode | stat.S_IXUSR)
+    return prefix, python_exe
+
+
+def _mock_embedded_runtime(monkeypatch, executable, prefix, base_executable=None):
+    monkeypatch.setattr(sys, "executable", str(executable))
+    for attr in ("exec_prefix", "prefix", "base_exec_prefix", "base_prefix"):
+        monkeypatch.setattr(sys, attr, str(prefix))
+    monkeypatch.setattr(
+        sys,
+        "_base_executable",
+        str(base_executable if base_executable is not None else executable),
+        raising=False,
+    )
+
+
+def test_resolve_python_executable_keeps_python_and_absolute_custom_path():
+    assert (
+        tool_paths.resolve_python_executable("/opt/kicad/bin/python3")
+        == "/opt/kicad/bin/python3"
+    )
+    assert tool_paths.is_python_executable("/opt/kicad/python3.9")
+    assert tool_paths.is_python_executable("C:/KiCad/bin/python.exe")
+    assert not tool_paths.is_python_executable("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad")
+
+
+def test_resolve_python_executable_handles_kicad_host_executable(tmp_path, monkeypatch):
+    prefix, expected = _mock_runtime_prefix(tmp_path)
+    fake_kicad = tmp_path / "KiCad.app" / "Contents" / "MacOS" / "kicad"
+    fake_kicad.parent.mkdir(parents=True)
+    fake_kicad.write_text("", encoding="utf-8")
+
+    _mock_embedded_runtime(monkeypatch, fake_kicad, prefix)
+
+    assert tool_paths.resolve_python_executable() == str(expected)
+    # An explicitly supplied KiCad executable (e.g. from plugin sys.executable)
+    # is resolved the same way rather than passed to Popen.
+    assert tool_paths.resolve_python_executable(str(fake_kicad)) == str(expected)
+
+
+def test_resolve_python_executable_falls_back_to_find_kicad_python(
+    tmp_path, monkeypatch
+):
+    empty_prefix = tmp_path / "empty_runtime"
+    empty_prefix.mkdir()
+    fake_kicad = tmp_path / "kicad"
+    fake_kicad.write_text("", encoding="utf-8")
+
+    _mock_embedded_runtime(monkeypatch, fake_kicad, empty_prefix)
+    monkeypatch.setattr(tool_paths, "find_kicad_python", lambda: "/found/python3")
+
+    assert tool_paths.resolve_python_executable() == "/found/python3"
+
+
 def test_bin_wrapper_finds_windows_kicad_python(tmp_path):
     fake_bin = tmp_path / "fakebin"
     fake_bin.mkdir()

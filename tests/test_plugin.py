@@ -312,6 +312,77 @@ def test_plugin_package_registers_and_delegates_to_shared_launcher(
     }
 
 
+def test_staged_plugin_resolves_python_when_kicad_exposes_host_executable(
+    tmp_path, staged_plugin
+):
+    plugin_root, _ = staged_plugin
+    project = tmp_path / "project"
+    project.mkdir()
+
+    script = """\
+        import importlib
+        import os
+        import sys
+
+        pkg_root, pkg_name, work_dir = sys.argv[1:4]
+        prefix = os.path.join(work_dir, "runtime")
+        bindir = os.path.join(prefix, "bin")
+        os.makedirs(bindir)
+        python_exe = os.path.join(
+            bindir, "python.exe" if os.name == "nt" else "python3"
+        )
+        with open(python_exe, "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\\nexit 0\\n")
+        if os.name != "nt":
+            os.chmod(python_exe, 0o755)
+
+        fake_kicad = os.path.join(
+            work_dir, "KiCad.app", "Contents", "MacOS", "kicad"
+        )
+        os.makedirs(os.path.dirname(fake_kicad))
+        with open(fake_kicad, "w", encoding="utf-8") as handle:
+            handle.write("")
+
+        # Inside KiCad's embedded Python runtime, sys.executable is the GUI
+        # executable, not Python. The launcher must derive the runtime Python
+        # or KiCad gets invoked with kidiff.py and reports it as a bad project.
+        sys.executable = fake_kicad
+        for attr in ("exec_prefix", "prefix", "base_exec_prefix", "base_prefix"):
+            setattr(sys, attr, prefix)
+        sys._base_executable = fake_kicad
+
+        sys.path.insert(0, pkg_root)
+        import types
+
+        class FakeActionPlugin:
+            def register(self):
+                pass
+
+        fake_pcbnew = types.ModuleType("pcbnew")
+        fake_pcbnew.ActionPlugin = FakeActionPlugin
+        sys.modules["pcbnew"] = fake_pcbnew
+        importlib.import_module(pkg_name)
+
+        launcher = importlib.import_module(pkg_name + ".kidiff.launcher")
+        command = launcher.build_command(
+            target=work_dir,
+            python_executable=sys.executable,
+        )
+        assert command[0] == python_exe, command
+        assert command[1] == os.path.join(
+            pkg_root, pkg_name, "kidiff", "kidiff.py"
+        ), command
+        assert command[-1] == work_dir, command
+        print("ok")
+    """
+
+    completed = _run_plugin_script(
+        tmp_path, script, plugin_root, "kidiff_test_plugin", project
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip().splitlines()[-1] == "ok"
+
+
 def test_plugin_warns_on_unsaved_board_and_honours_cancel_or_continue(
     tmp_path, staged_plugin
 ):

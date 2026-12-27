@@ -290,7 +290,7 @@ def build_command(
     ``target`` is omitted when ``None`` or empty so ``kidiff`` opens its picker.
     """
 
-    python_exe = os.fspath(python_executable) if python_executable else sys.executable
+    python_exe = tool_paths.resolve_python_executable(python_executable)
     script = (
         os.path.realpath(os.fspath(kidiff_script))
         if kidiff_script

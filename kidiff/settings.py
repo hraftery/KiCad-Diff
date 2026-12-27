@@ -44,10 +44,10 @@ grepProg = "grep"
 sch_plot_prog = tool_paths.find_kicad_cli()
 
 # Plot PCB layers through the script bundled next to this module, using the
-# current interpreter (KiCad's Python when launched by the plugin) rather than
-# relying on a plot_kicad_pcb wrapper being installed on PATH.
+# current interpreter (or the runtime Python when embedded KiCad reports its
+# GUI executable) rather than relying on a plot_kicad_pcb wrapper on PATH.
 pcb_plot_cmd = [
-    sys.executable,
+    tool_paths.resolve_python_executable(),
     os.path.join(os.path.dirname(os.path.realpath(__file__)), "plot_kicad_pcb.py"),
 ]
 

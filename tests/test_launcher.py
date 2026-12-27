@@ -146,6 +146,32 @@ def test_build_command_with_and_without_target():
     ) == [sys.executable, expected_script, "-p", "9150", "--no-browser", "/work/demo"]
 
 
+def test_build_command_resolves_embedded_kicad_host_executable(tmp_path, monkeypatch):
+    prefix = tmp_path / "python_runtime"
+    python_dir = prefix / "bin"
+    python_dir.mkdir(parents=True)
+    python_exe = python_dir / ("python.exe" if os.name == "nt" else "python3")
+    python_exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_kicad = tmp_path / "kicad"
+    fake_kicad.write_text("", encoding="utf-8")
+
+    monkeypatch.setattr(sys, "executable", str(fake_kicad))
+    for attr in ("exec_prefix", "prefix", "base_exec_prefix", "base_prefix"):
+        monkeypatch.setattr(sys, attr, str(prefix))
+    monkeypatch.setattr(sys, "_base_executable", str(fake_kicad), raising=False)
+
+    command = launcher.build_command(
+        target="/work/demo",
+        python_executable=str(fake_kicad),
+    )
+
+    assert command == [
+        str(python_exe),
+        launcher.default_kidiff_script(),
+        "/work/demo",
+    ]
+
+
 def test_effective_port_parsing():
     assert launcher.effective_port() == launcher.DEFAULT_PORT
     assert launcher.effective_port(port=9200) == 9200

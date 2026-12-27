@@ -164,6 +164,139 @@ def find_kicad_python():
     return None
 
 
+def is_python_executable(path):
+    """Return ``True`` when ``path`` names a Python interpreter.
+
+    KiCad embeds Python in its own process, so inside a plugin ``sys.executable``
+    can be the KiCad GUI executable (``kicad`` / ``kicad.exe``) rather than
+    Python.  Passing that path to ``subprocess`` makes KiCad try to open the
+    argument (for example ``kidiff.py``) as a project file.
+    """
+
+    if not path:
+        return False
+    try:
+        name = os.path.basename(os.path.normpath(os.fspath(path))).lower()
+    except TypeError:
+        return False
+    if name.endswith(".exe"):
+        name = name[:-4]
+    return name.startswith(("python", "pypy"))
+
+
+def _runtime_python_candidates():
+    """Yield probable Python executables for the current embedded runtime."""
+
+    seen = set()
+
+    def _add(candidate):
+        if not candidate:
+            return None
+        candidate = os.fspath(candidate)
+        if candidate not in seen:
+            seen.add(candidate)
+            return candidate
+        return None
+
+    executable = getattr(sys, "executable", None)
+    if executable:
+        try:
+            executable = os.fspath(executable)
+        except TypeError:
+            executable = None
+    if executable:
+        executable_dir = os.path.dirname(os.path.abspath(executable))
+        if os.name == "nt":
+            names = ("python.exe", "python3.exe")
+        else:
+            names = ("python3", "python")
+        for name in names:
+            candidate = _add(os.path.join(executable_dir, name))
+            if candidate:
+                yield candidate
+
+    # macOS app-bundle layouts: .../KiCad.app/Contents/MacOS/kicad embeds
+    # .../KiCad.app/Contents/Frameworks/Python.framework/Versions/Current.
+    if executable and ".app" in executable:
+        bundle_contents = os.path.dirname(
+            os.path.dirname(os.path.abspath(executable))
+        )
+        if os.path.basename(bundle_contents) == "Contents":
+            candidate = _add(
+                os.path.join(
+                    bundle_contents,
+                    "Frameworks",
+                    "Python.framework",
+                    "Versions",
+                    "Current",
+                    "bin",
+                    "python3",
+                )
+            )
+            if candidate:
+                yield candidate
+
+    for attr in ("exec_prefix", "prefix", "base_exec_prefix", "base_prefix"):
+        prefix = getattr(sys, attr, None)
+        if not prefix:
+            continue
+        prefix = os.path.abspath(os.fspath(prefix))
+        if os.name == "nt":
+            names = (
+                os.path.join(prefix, "python.exe"),
+                os.path.join(prefix, "bin", "python.exe"),
+                os.path.join(prefix, "Scripts", "python.exe"),
+            )
+        else:
+            names = (
+                os.path.join(prefix, "bin", "python3"),
+                os.path.join(prefix, "bin", "python"),
+            )
+        for candidate_path in names:
+            candidate = _add(candidate_path)
+            if candidate:
+                yield candidate
+
+
+def resolve_python_executable(python_executable=None):
+    """Return a Python interpreter to launch ``kidiff.py`` with.
+
+    If the requested path (or ``sys.executable``) is already Python, keep it.
+    When KiCad's plugin runtime reports the GUI executable instead, derive the
+    Python that belongs to that same runtime from ``sys.prefix``/app bundle or
+    fall back to :func:`find_kicad_python`.
+    """
+
+    requested = python_executable
+    if not requested:
+        requested = getattr(sys, "executable", None)
+    requested_text = None
+    if requested:
+        try:
+            requested_text = os.fspath(requested)
+        except TypeError:
+            requested_text = None
+
+    if is_python_executable(requested_text):
+        return requested_text
+
+    for candidate in _runtime_python_candidates():
+        if os.path.isfile(candidate):
+            return candidate
+
+    base_executable = getattr(sys, "_base_executable", None)
+    if is_python_executable(base_executable) and os.path.isfile(base_executable):
+        return os.fspath(base_executable)
+
+    kicad_python = find_kicad_python()
+    if kicad_python:
+        return kicad_python
+
+    if requested_text:
+        return requested_text
+    return getattr(sys, "executable", "")
+
+
 def build_kidiff_env(kicad_cli=None, helper_dir=None, env=None):
     """Return an environment for launching kidiff outside a login shell.
 
@@ -171,9 +304,13 @@ def build_kidiff_env(kicad_cli=None, helper_dir=None, env=None):
     KiCad variables and user-installed SCM tools on PATH remain visible. Only
     PATH is extended: KiCad's binary directory (the directory containing
     kicad-cli) and an optional bundled helper directory are prepended.
+    ``__PYVENV_LAUNCHER__`` is removed because macOS Python uses it to replace
+    ``sys.executable`` with the host app launcher, which would make child
+    ``kidiff`` runs launch KiCad again.
     """
 
     child_env = dict(os.environ if env is None else env)
+    child_env.pop("__PYVENV_LAUNCHER__", None)
 
     if kicad_cli is None:
         kicad_cli = find_kicad_cli()

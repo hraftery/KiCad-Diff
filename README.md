@@ -211,9 +211,12 @@ implementation is `kicad/install_plugin.py`; on native Windows run
 
 The PCB Editor plugin launches the bundled `kidiff/kidiff.py` through
 `kidiff/launcher.py` with KiCad's own Python, so no `kidiff` command needs to
-be on `PATH`. Each click launches the project-scoped diff; a saved board's
-matching project, board and schematics are used, and unsaved board edits show
-a warning because the diff reads files from disk.
+be on `PATH`. KiCad's embedded Python can report the KiCad GUI executable as
+`sys.executable`; the launcher resolves the real runtime Python from the
+embedded prefix/app bundle before spawning. Each click launches the
+project-scoped diff; a saved board's matching project, board and schematics
+are used, and unsaved board edits show a warning because the diff reads files
+from disk.
 
 ## Entrypoints
 
@@ -230,7 +233,7 @@ flowchart LR
     subgraph discovery["Discovery"]
         wrapper_lookup["wrapper-common.sh<br/>shell lookup"]
         find_kicad_python["tool_paths<br/>find_kicad_python()"]
-        own_python["KiCad's own Python<br/>sys.executable"]
+        own_python["runtime Python<br/>resolve_python_executable()"]
         build_kidiff_env["tool_paths<br/>build_kidiff_env()"]
         find_kicad_cli["tool_paths<br/>find_kicad_cli()"]
     end
