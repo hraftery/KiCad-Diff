@@ -90,6 +90,7 @@ def _write_stub_server(script_path):
                 "cwd": os.getcwd(),
                 "path": os.environ.get("PATH", ""),
                 "kiprjmod": os.environ.get("KIPRJMOD"),
+                "parent_pid_env": os.environ.get("KIDIFF_PARENT_PID"),
                 "grandchild_pid": grandchild.pid if grandchild else None,
             }
             with open(ready_file, "w", encoding="utf-8") as handle:
@@ -305,6 +306,79 @@ def test_launch_detached_records_state_env_and_log_without_pipes(tmp_path):
     assert not os.path.exists(result.state_file)
     # Idempotent second stop.
     assert launcher.stop(result=result) is False
+
+
+def test_launch_watch_parent_passes_host_pid_only_when_requested(tmp_path):
+    project_dir = tmp_path / "watch_parent"
+    project_dir.mkdir()
+    stub = _write_stub_server(tmp_path / "stub_kidiff.py")
+
+    ready = tmp_path / "ready_no_watch.json"
+    env = dict(os.environ)
+    env["KIDIFF_TEST_READY_FILE"] = str(ready)
+    result = launcher.launch(
+        target=str(project_dir),
+        kidiff_script=str(stub),
+        port=_free_port(),
+        env=env,
+    )
+    assert _wait_until(ready.exists)
+    info = json.loads(ready.read_text(encoding="utf-8"))
+    assert info["parent_pid_env"] is None
+    assert launcher.stop(result=result) is True
+
+    ready = tmp_path / "ready_watch.json"
+    env = dict(os.environ)
+    env["KIDIFF_TEST_READY_FILE"] = str(ready)
+    result = launcher.launch(
+        target=str(project_dir),
+        kidiff_script=str(stub),
+        port=_free_port(),
+        env=env,
+        watch_parent=True,
+    )
+    assert _wait_until(ready.exists)
+    info = json.loads(ready.read_text(encoding="utf-8"))
+    assert info["parent_pid_env"] == str(os.getpid())
+    assert launcher.stop(result=result) is True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX parent-death watchdog test")
+def test_parent_watchdog_exits_child_when_parent_process_dies(tmp_path):
+    kidiff_dir = os.path.dirname(os.path.realpath(launcher.__file__))
+    pid_file = tmp_path / "child_pid"
+    parent_code = (
+        "import os, subprocess, sys, time\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c',\n"
+        "     'import launcher, time; '\n"
+        "     'launcher.start_parent_watchdog(poll_interval=0.05); '\n"
+        "     'time.sleep(30)'],\n"
+        "    cwd=sys.argv[1],\n"
+        "    env=dict(os.environ, KIDIFF_PARENT_PID=str(os.getpid())),\n"
+        ")\n"
+        "with open(sys.argv[2], 'w') as handle:\n"
+        "    handle.write(str(child.pid))\n"
+        "time.sleep(30)\n"
+    )
+    parent = subprocess.Popen(
+        [sys.executable, "-c", parent_code, kidiff_dir, str(pid_file)]
+    )
+    child_pid = None
+    try:
+        assert _wait_until(pid_file.exists)
+        child_pid = int(pid_file.read_text(encoding="utf-8"))
+        assert launcher.is_process_alive(child_pid)
+        parent.terminate()
+        parent.wait(timeout=5.0)
+        assert _wait_until(lambda: not launcher.is_process_alive(child_pid), timeout=5.0)
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+            parent.wait(timeout=5.0)
+        if child_pid and launcher.is_process_alive(child_pid):
+            with contextlib.suppress(OSError):
+                os.kill(child_pid, 9)
 
 
 def test_launch_startup_timeout_reports_immediate_failure(tmp_path):

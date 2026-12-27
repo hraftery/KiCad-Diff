@@ -21,6 +21,10 @@ import pcbnew
 # can be shown in a dialog instead of disappearing into the log file.
 _STARTUP_FAILURE_TIMEOUT = 1.5
 
+# Detached plugin launches stop the webserver after the browser page has been
+# closed for this long (pages send a heartbeat while open).
+_IDLE_SHUTDOWN_SECONDS = 8
+
 try:
     from .kicad_context import (
         EditorContext,
@@ -171,7 +175,12 @@ class KidiffPlugin(pcbnew.ActionPlugin):
                 target=context.target,
                 python_executable=sys.executable,
                 kidiff_script=script_path,
+                extra_args=[
+                    "--shutdown-when-idle",
+                    str(_IDLE_SHUTDOWN_SECONDS),
+                ],
                 register_exit_cleanup=True,
+                watch_parent=True,
                 startup_timeout=_STARTUP_FAILURE_TIMEOUT,
             )
         except Exception as error:

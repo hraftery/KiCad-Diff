@@ -77,6 +77,7 @@ def test_build_package_stages_clean_tree_and_versioned_zip(tmp_path):
         "plugins/kidiff/launcher.py",
         "plugins/kidiff/settings.py",
         "plugins/kidiff/assets/triptych.js",
+        "plugins/kidiff/assets/shutdown.js",
         "plugins/kidiff/assets/index_header.html",
         "resources/icon.png",
     )

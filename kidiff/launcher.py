@@ -23,6 +23,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -35,6 +36,7 @@ except ImportError:
 DEFAULT_PORT = 9092
 STATE_FILENAME = "launcher.json"
 LOG_FILENAME = "kidiff.log"
+PARENT_PID_ENV = "KIDIFF_PARENT_PID"
 DEFAULT_STOP_TIMEOUT = 5.0
 PORT_RELEASE_WAIT = 1.0
 
@@ -921,6 +923,7 @@ def launch(
     check_port: bool = True,
     stop_timeout: float = DEFAULT_STOP_TIMEOUT,
     register_exit_cleanup: bool = False,
+    watch_parent: bool = False,
     startup_timeout: float = 0.0,
 ) -> LaunchResult:
     """Launch ``kidiff`` detached, replacing any live previous launch for ``target``.
@@ -950,6 +953,9 @@ def launch(
         stop_timeout: Seconds to wait for a previous launch to exit cleanly.
         register_exit_cleanup: When ``True``, register ``stop_all`` with
             ``atexit`` once so launched children stop on host exit.
+        watch_parent: When ``True``, pass this host's PID to the child so it
+            exits if the host process dies without running ``atexit`` handlers
+            (as embedded Python hosts such as KiCad can).
         startup_timeout: When positive, wait this many seconds for an immediate
             child exit. A non-zero exit raises :class:`LauncherError` with the
             captured log tail so GUI adapters can display startup errors.
@@ -993,6 +999,8 @@ def launch(
         extra_args=extra_args,
     )
     child_env = build_env(kicad_cli=kicad_cli, helper_dir=helper_dir, env=env)
+    if watch_parent:
+        child_env[PARENT_PID_ENV] = str(os.getpid())
     popen_kwargs = detach_popen_kwargs()
 
     launch_cwd = os.fspath(cwd) if cwd is not None else project_dir
@@ -1147,3 +1155,79 @@ def register_atexit_cleanup() -> bool:
     atexit.register(stop_all)
     _ATEXIT_REGISTERED = True
     return True
+
+
+def start_parent_watchdog(
+    parent_pid: Optional[int] = None,
+    poll_interval: float = 1.0,
+    exit_func=None,
+):
+    """Exit the current child process when its launcher parent exits.
+
+    The launcher passes its PID in ``KIDIFF_PARENT_PID`` for detached launches
+    whose host may terminate without running Python ``atexit`` handlers (KiCad's
+    embedded Python is one). A daemon thread watches the parent and calls
+    ``exit_func`` (``os._exit(0)`` by default) when it is gone.
+
+    Returns the watchdog thread, or ``None`` when no parent PID was requested.
+    """
+
+    if parent_pid is None:
+        raw_pid = os.environ.get(PARENT_PID_ENV)
+        if not raw_pid:
+            return None
+        try:
+            parent_pid = int(raw_pid)
+        except (TypeError, ValueError):
+            return None
+
+    if parent_pid <= 0 or parent_pid == os.getpid():
+        return None
+
+    if exit_func is None:
+        def exit_func():
+            os._exit(0)
+
+    def watch():
+        if os.name == "nt":
+            _wait_for_windows_parent(parent_pid, poll_interval)
+        else:
+            while True:
+                try:
+                    current_parent = os.getppid()
+                except (AttributeError, OSError):
+                    current_parent = parent_pid
+                if current_parent != parent_pid:
+                    break
+                if not is_process_alive(parent_pid):
+                    break
+                time.sleep(max(0.05, poll_interval))
+        exit_func()
+
+    thread = threading.Thread(
+        target=watch, name="kidiff-parent-watch", daemon=True
+    )
+    thread.start()
+    return thread
+
+
+def _wait_for_windows_parent(parent_pid: int, poll_interval: float) -> None:
+    """Block until the Windows parent process exits (or cannot be opened)."""
+
+    try:
+        kernel32 = ctypes.windll.kernel32
+        synchronize = 0x00100000
+        wait_timeout = 0x00000102
+        handle = kernel32.OpenProcess(synchronize, False, int(parent_pid))
+        if not handle:
+            return
+        try:
+            interval_ms = max(50, int(poll_interval * 1000))
+            while kernel32.WaitForSingleObject(handle, interval_ms) == wait_timeout:
+                pass
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        # If the Win32 API is unavailable, fall back to polling liveness.
+        while is_process_alive(parent_pid):
+            time.sleep(max(0.05, poll_interval))

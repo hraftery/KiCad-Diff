@@ -151,6 +151,8 @@ By default `kidiff` automatically starts a webserver and opens a browser window 
   - If commit A and commit B are identical for that sheet/layer, `(=)` is shown in the caption to indicate they are equal.
   - Board layers are drawn in the colour of that layer as defined in KiCad.
 
+## Triptych view
+
 Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 
 - Commit A and commit B overlaid and blended, so that equivalent sections are drawn in grey, sections unique to commit A are drawn in red, and sections unique to commit B are drawn in cyan.
@@ -158,6 +160,15 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 - Commit B (the "after view) in its own frame, in cyan.
 - A table of differences, grouped by category.
   - If there are no differences for that category, `(=)` is shown in the tab name to indicate they are equal.
+
+## Ending a session
+
+To stop `kidiff`, simply close the webpage window and then hit Ctrl-C in `kidiff`'s terminal
+window to stop the server. Alternatively the **X** button in the webpage will stop the server
+for you.
+
+When using the KiCad plugin, the terminal is not visible. So if the webpage is closed the
+webserver will automatically stop after a timeout.
 
 ## Screenshots
 

@@ -18,7 +18,16 @@
                 </colgroup>
                 <tbody>
                     <tr class="board-summary-file-row">
-                        <td colspan="3">KiCad-Diff: {board_basename}</td>
+                        <td colspan="3">
+                            <div class="board-summary-file-content">
+                                <span>KiCad-Diff: {board_basename}</span>
+                                <button type="button" class="kidiff-shutdown-icon" data-kidiff-shutdown title="Stop KiCad-Diff server" aria-label="Stop KiCad-Diff server" style="display:none;">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                                        <path fill="currentColor" d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12 5.7 16.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </td>
                     </tr>
                     <tr class="section-row">
                         <td colspan="3">Selected Commits</td>

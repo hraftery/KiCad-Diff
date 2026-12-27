@@ -31,7 +31,15 @@ import project
 import file_cmp
 import svg_view_box
 import cli_prompt
-from web_server import KidiffHTTPServer
+from web_server import (
+    ActivityTracker,
+    HEARTBEAT_PATH,
+    KidiffHTTPServer,
+    SHUTDOWN_PATH,
+    is_shutdown_request,
+    start_idle_watchdog,
+    trigger_server_shutdown,
+)
 
 import urllib
 
@@ -64,6 +72,7 @@ default_port = 9092
 live_asset_paths = {
     "web/style.css": "style.css",
     "web/favicon.ico": "favicon.ico",
+    "web/shutdown.js": "shutdown.js",
     "web/triptych/triptych.css": "triptych.css",
     "web/triptych/triptych.js": "triptych.js",
 }
@@ -428,6 +437,7 @@ def generate_assets(repo_path, kicad_project_dir, board_filename, output_dir1, o
 
     web_index = os.path.join(web_dir + "/index.html")
     web_style = os.path.join(web_dir + "/style.css")
+    web_shutdown_script = os.path.join(web_dir + "/shutdown.js")
     triptych_style = os.path.join(triptych_dir + "triptych.css")
     triptych_script = os.path.join(triptych_dir + "triptych.js")
     web_favicon = os.path.join(web_dir + "/favicon.ico")
@@ -441,6 +451,9 @@ def generate_assets(repo_path, kicad_project_dir, board_filename, output_dir1, o
 
     mainpage_css = os.path.join(assets_folder, "style.css")
     shutil.copyfile(mainpage_css, web_style)
+
+    shutdown_script = os.path.join(assets_folder, "shutdown.js")
+    shutil.copyfile(shutdown_script, web_shutdown_script)
 
     triptych_css = os.path.join(assets_folder, "triptych.css")
     shutil.copyfile(triptych_css, triptych_style)
@@ -1007,6 +1020,43 @@ class WebServerHandler(http.server.SimpleHTTPRequestHandler):
             **kwargs
         )
 
+    def touch_activity(self):
+        tracker = getattr(self.server, "activity", None)
+        if tracker is not None:
+            tracker.touch()
+
+    def do_GET(self):
+        if self.path.split("?", 1)[0] == HEARTBEAT_PATH:
+            self.touch_activity()
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if path == SHUTDOWN_PATH:
+            if not is_shutdown_request(self.path, self.headers, self.client_address):
+                self.send_error(403, "Forbidden")
+                return
+
+            body = b"KiCad-Diff server stopped.\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+            self.wfile.flush()
+            self.server.shutdown_requested_by_client = True
+            trigger_server_shutdown(self.server)
+            return
+
+        self.send_error(404, "Not Found")
+
     def live_output_path(self, translated):
         """Return the path relative to the output root, using POSIX separators."""
 
@@ -1038,6 +1088,7 @@ class WebServerHandler(http.server.SimpleHTTPRequestHandler):
         return translated
 
     def send_head(self):
+        self.touch_activity()
         if settings.live_assets:
             rendered = self.live_page_body()
 
@@ -1080,18 +1131,33 @@ class WebServerHandler(http.server.SimpleHTTPRequestHandler):
         return
 
 
-def start_web_server(port, kicad_project_path, open_browser=True):
+def start_web_server(port, kicad_project_path, open_browser=True, idle_timeout=0.0):
     with KidiffHTTPServer(("", port), WebServerHandler) as httpd:
+        httpd.activity = ActivityTracker(timeout=idle_timeout)
+        stop_watchdog = start_idle_watchdog(httpd, httpd.activity)
         url = "http://127.0.0.1:{port}/web/index.html".format(port=str(port))
         live_note = ""
         if settings.live_assets:
             live_note = " (live assets: {assets})".format(assets=assets_folder)
         print("")
         print("Starting webserver at {url}{note}".format(url=url, note=live_note))
-        print("(Hit Ctrl+C to exit)")
-        if open_browser:
-            webbrowser.open(url)
-        httpd.serve_forever()
+        if httpd.activity.timeout > 0:
+            print(
+                "(Stops after {seconds:g}s without a browser page; Ctrl+C to exit now)".format(
+                    seconds=httpd.activity.timeout
+                )
+            )
+        else:
+            print("(Hit Ctrl+C to exit)")
+        try:
+            if open_browser:
+                webbrowser.open(url)
+            httpd.serve_forever()
+            if getattr(httpd, "shutdown_requested_by_client", False):
+                print("Received stop signal from web client, exiting...", flush=True)
+        finally:
+            if stop_watchdog is not None:
+                stop_watchdog.set()
 
 
 def signal_handler(sig, frame):
@@ -1130,6 +1196,9 @@ def options_summary(args):
 
     if args.no_cache:
         options.append("no cache")
+
+    if getattr(args, "shutdown_when_idle", 0):
+        options.append("shutdown when idle {:g}s".format(args.shutdown_when_idle))
 
     return options
 
@@ -1193,6 +1262,18 @@ def parse_cli_args():
         action="store_true",
         dest="no_cache",
         help="Fetch commit files again even when their output folders already exist",
+    )
+    parser.add_argument(
+        "--shutdown-when-idle",
+        metavar="SECONDS",
+        type=float,
+        default=0.0,
+        help="Stop the webserver after SECONDS with no browser page activity (0 disables)",
+    )
+    parser.add_argument(
+        "--stop",
+        action="store_true",
+        help="Stop a running KiCad-Diff server for the target and exit",
     )
     args = parser.parse_args()
 
@@ -1368,7 +1449,20 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGINT, signal_handler)
     args = parse_cli_args()
-    
+
+    if args.stop:
+        import launcher
+        if launcher.stop(target=args.kicad_pcb):
+            print("Stopped KiCad-Diff server.")
+            exit(0)
+        print("No running KiCad-Diff server found.")
+        exit(1)
+
+    # Plugin launches set KIDIFF_PARENT_PID; exit promptly if KiCad goes away
+    # even when its embedded Python does not run atexit handlers.
+    import launcher
+    launcher.start_parent_watchdog()
+
     if args.verbose:
         settings.verbose = args.verbose
     
@@ -1486,7 +1580,12 @@ if __name__ == "__main__":
             )
         else:
             try:
-                start_web_server(args.port, kicad_project_dir, open_browser=not args.no_browser)
+                start_web_server(
+                    args.port,
+                    kicad_project_dir,
+                    open_browser=not args.no_browser,
+                    idle_timeout=args.shutdown_when_idle,
+                )
             except OSError as error:
                 # A bare except would also swallow the SystemExit raised by
                 # signal_handler on Ctrl+C and misreport it as a port conflict.

@@ -292,8 +292,12 @@ def test_plugin_package_registers_and_delegates_to_shared_launcher(
         )
         assert os.path.isfile(call["kidiff_script"])
         assert call["register_exit_cleanup"] is True
+        assert call["watch_parent"] is True
         assert call["startup_timeout"] > 0
-        assert "extra_args" not in call
+        assert call["extra_args"][0] == "--shutdown-when-idle"
+        assert float(call["extra_args"][1]) > 0
+        assert "-a" not in call["extra_args"]
+        assert "-b" not in call["extra_args"]
         assert result.pid == 4321
         print(json.dumps({"target": call["target"], "pid": result.pid}))
     """

@@ -347,3 +347,35 @@ th, td {
 .hidden {
     display: none;
 }
+
+.board-summary-file-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.kidiff-shutdown-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    color: #dddddd;
+    border: 1px solid #555;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.kidiff-shutdown-icon:hover:not(:disabled) {
+    background: #3a3a3a;
+    color: #ffffff;
+}
+
+.kidiff-shutdown-icon:disabled {
+    opacity: 0.5;
+    cursor: default;
+}

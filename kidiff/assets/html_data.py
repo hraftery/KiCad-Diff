@@ -25,7 +25,7 @@ index_footer = ""
 index_metadata = ""
 triptych_html = ""
 
-triptych_footer = '<script src="triptych.js"></script></body></html>'
+triptych_footer = '<script src="/web/shutdown.js"></script><script src="triptych.js"></script></body></html>'
 
 
 def read_template(path):
