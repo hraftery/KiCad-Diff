@@ -128,11 +128,16 @@ source env.sh
 
 Make sure you have a SCM tool (`git`, `fossil` or `svn`) available on your PATH too.
 
-Then simply run the script. By default you will be prompted for the information it needs:
+Then simply run `kidiff`. By default you will be prompted for the information it needs.
 
-```bash
-kidiff
-```
+## Ending a session
+
+To stop `kidiff`, simply close the webpage window and then hit Ctrl-C in `kidiff`'s terminal
+window to stop the server. Alternatively the **X** button in the webpage will stop the server
+for you.
+
+When using the KiCad plugin, the terminal is not visible. So if the webpage is closed the
+webserver will automatically stop after a timeout.
 
 ### Command line help
 
@@ -178,13 +183,14 @@ kidiff led_test.kicad_pcb -a 1 -b 3 -s svn
 
 ## Troubleshooting
 
-There should be some output in the launch terminal. Please copy this and include it in any issues posted. If the program is not working, please check that you can run the `plot_kicad_pcb` routine directly by invoking it from the command line and passing the name of the `*.kicad_pcb` file.
+When using the command line tool, there should be some output in the launch terminal. Please copy
+this and include it in any issues posted. If the program is not working, check that you can run
+run the `plot_kicad_pcb` routine directly by invoking it from the command line and passing the
+name of the `*.kicad_pcb` file.
 
 ```bash
 plot_kicad_pcb board.kicad_pcb
 ```
-
-### Plugin
 
 When using the plugin, the terminal output is not visible. The plugin attempts to catch any
 unexpected behaviour and show the output in dialog. If that is not sufficient, the run log
@@ -208,15 +214,6 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
 - Commit B (the "after view) in its own frame, in cyan.
 - A table of differences, grouped by category.
   - If there are no differences for that category, `(=)` is shown in the tab name to indicate they are equal.
-
-## Ending a session
-
-To stop `kidiff`, simply close the webpage window and then hit Ctrl-C in `kidiff`'s terminal
-window to stop the server. Alternatively the **X** button in the webpage will stop the server
-for you.
-
-When using the KiCad plugin, the terminal is not visible. So if the webpage is closed the
-webserver will automatically stop after a timeout.
 
 ## Screenshots
 
