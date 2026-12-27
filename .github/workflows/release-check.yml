@@ -54,8 +54,11 @@ jobs:
     timeout-minutes: 60
     env:
       DEBIAN_FRONTEND: noninteractive
-      # KiCad PPA packages place pcbnew under /usr/lib/kicad.
-      PYTHONPATH: /usr/lib/kicad/lib/python3/dist-packages:/usr/lib/kicad/lib/python3.8/dist-packages:/usr/lib/kicad/lib/python3.10/dist-packages:/usr/lib/kicad/lib/python3.12/dist-packages:/usr/lib/kicad/local/lib/python3.8/dist-packages:/usr/lib/kicad/local/lib/python3.10/dist-packages:/usr/lib/kicad/local/lib/python3.12/dist-packages
+      # The KiCad packages put pcbnew in non-default Python locations:
+      # /usr/lib/kicad/... (listed below) and, for KiCad 8 on Ubuntu 20.04,
+      # /usr/lib/python3.8/site-packages. Ubuntu's Python searches
+      # dist-packages, not either of these directories, by default.
+      PYTHONPATH: /usr/lib/kicad/lib/python3/dist-packages:/usr/lib/kicad/lib/python3.8/dist-packages:/usr/lib/kicad/lib/python3.10/dist-packages:/usr/lib/kicad/lib/python3.12/dist-packages:/usr/lib/kicad/local/lib/python3.8/dist-packages:/usr/lib/kicad/local/lib/python3.10/dist-packages:/usr/lib/kicad/local/lib/python3.12/dist-packages:/usr/lib/python3.8/site-packages
       LD_LIBRARY_PATH: /usr/lib/kicad/lib/x86_64-linux-gnu:/usr/lib/kicad/lib/
     
     steps:
