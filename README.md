@@ -46,8 +46,6 @@ and a launcher created to abstract the plugin from the internals. This project i
 target a KiCad *project* rather than just a *board*, ready to take advantage of KiCad 11's
 Schematic Editor plugin support.
 
-See [plugin.md](docs/plugin.md) for details on the plugin design.
-
 ## Instructions
 
 ### Dependencies
@@ -57,6 +55,7 @@ See [plugin.md](docs/plugin.md) for details on the plugin design.
   - `pcbnew` (the KiCad Python library)
   - `wxPython` (for the revision picker ui)
 - A version control tool like Git, Fossil or Subversion.
+  - The associated `git`, `fossil` or `svn` command line tool must be available on your PATH.
 
 #### Installing Python dependencies
 
@@ -113,6 +112,8 @@ Then install **KiCad Diff 2**.
 A new KiCad-Diff toolbar button will appear in the PCB Editor. Click it to run
 KiCad-Diff on the open project (board and schematic). Save the project files before
 running to ensure KiCad-Diff sees the latest copy.
+
+See [plugin.md](docs/plugin.md) for more details on the plugin.
 
 ### Running from the command line
 
