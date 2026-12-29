@@ -272,6 +272,12 @@ platform's KiCad data folder. See `kicad/install_plugin.py` for all options.
 Use this diagram to understand how the various entrypoints discover the dependencies.
 
 ```mermaid
+  info
+```
+
+
+```mermaid
+%%{init: {"flowchart": {'curve': "cardinal"}}}%%
 flowchart LR
     subgraph entrypoints["Entrypoints"]
         tests["Tests"]
@@ -280,22 +286,22 @@ flowchart LR
     end
 
     subgraph launcher_layer["Launcher"]
-        shared_launcher["kidiff/launcher.py<br/>shared detached launcher"]
+        shared_launcher["<tt>launcher.py</tt><br/>Detached process."]
     end
 
     subgraph discovery["Discovery"]
-        wrapper_lookup["wrapper-common.sh<br/>shell lookup"]
-        find_kicad_python["tool_paths<br/>find_kicad_python()"]
-        own_python["tool_paths<br/>resolve_python_executable()"]
-        build_kidiff_env["tool_paths<br/>build_kidiff_env()"]
-        find_kicad_cli["tool_paths<br/>find_kicad_cli()"]
+        wrapper_lookup["<tt>wrapper-common.sh</tt><br/>Shell lookup"]
+        find_kicad_python["<tt>tool_paths</tt><br/><tt>find_kicad_python()</tt>"]
+        own_python["<tt>tool_paths</tt><br/><tt>resolve_python_executable()</tt>"]
+        build_kidiff_env["<tt>tool_paths</tt><br/><tt>build_kidiff_env()</tt>"]
+        find_kicad_cli["<tt>tool_paths</tt><br/><tt>find_kicad_cli()</tt>"]
     end
 
     subgraph tools["KiCad tools"]
         python["Python"]
         pcbnew["pcbnew"]
         kicad_cli["kicad-cli"]
-        find_kicad_cli2["tool_paths<br/>find_kicad_cli()<br/>(drawn here again for clarity)"]
+        %% find_kicad_cli2["<tt>tool_paths</tt><br/><tt>find_kicad_cli()</tt><br/>Drawn here again for clarity."]
     end
 
     tests --> find_kicad_python --> python
@@ -308,10 +314,10 @@ flowchart LR
     shared_launcher --> build_kidiff_env
 
     python --> pcbnew
-    python -->|"launch"| find_kicad_cli2
+    python -->|"launch"| find_kicad_cli
     build_kidiff_env -->|"get path only"| find_kicad_cli
     find_kicad_cli --> kicad_cli
-    find_kicad_cli2 --> kicad_cli
+    %% find_kicad_cli2 --> kicad_cli
 ```
 
 Note:
