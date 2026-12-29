@@ -432,6 +432,8 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     assert git_bare(bare, "show", "v0.0.1:kidiff/__init__.py") == (
         '__version__ = "v0.0.1"\n'
     )
+    commit_message = git_bare(bare, "log", "-1", "--format=%B", "v0.0.1").strip()
+    assert commit_message == "Release v0.0.1\n\n- Test notes"
     packages = json.loads(git_bare(bare, "show", "v0.0.1:docs/pcm/packages.json"))
     pcm_entry = packages["packages"][0]["versions"][0]
     pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2-0.0.1.zip"

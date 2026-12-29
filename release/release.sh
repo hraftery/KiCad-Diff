@@ -230,7 +230,7 @@ git add RELEASE_NOTES.md kidiff/__init__.py docs/pcm
 if [[ "$badges_ok" -eq 1 ]]; then
   git add docs/badges
 fi
-git commit -m "Release $version"
+git commit -m "Release $version" -m "$release_notes"
 git tag -a "$version" -m "$release_notes"
 
 git push --atomic origin "$release_branch" "refs/tags/$version"

@@ -365,7 +365,7 @@ check workflow run succeeded (asking before continuing if not). It:
 1. prepends the release notes to `RELEASE_NOTES.md`
 1. builds the PCM zip file for that version
 1. stages its repository metadata in `docs/pcm/`
-1. commits the changes
+1. commits the changes with the release notes in the commit message
 1. creates an annotated `vX.Y.Z` tag
 1. pushes the tagged commit
 1. creates the GitHub release with the PCM zip file attached.
