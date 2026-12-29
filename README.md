@@ -277,7 +277,11 @@ Use this diagram to understand how the various entrypoints discover the dependen
 
 
 ```mermaid
-%%{init: {"flowchart": {'curve': "cardinal"}}}%%
+---
+config:
+  flowchart:
+    curve: cardinal
+---
 flowchart LR
     subgraph entrypoints["Entrypoints"]
         tests["Tests"]
@@ -318,6 +322,8 @@ flowchart LR
     build_kidiff_env -->|"get path only"| find_kicad_cli
     find_kicad_cli --> kicad_cli
     %% find_kicad_cli2 --> kicad_cli
+    
+    linkStyle default interpolate linear
 ```
 
 Note:
