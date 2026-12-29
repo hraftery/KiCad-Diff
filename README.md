@@ -272,15 +272,11 @@ platform's KiCad data folder. See `kicad/install_plugin.py` for all options.
 Use this diagram to understand how the various entrypoints discover the dependencies.
 
 ```mermaid
-  info
-```
-
-
-```mermaid
 ---
 config:
+  layout: dagre
   flowchart:
-    curve: cardinal
+    curve: basis
 ---
 flowchart LR
     subgraph entrypoints["Entrypoints"]
@@ -305,7 +301,6 @@ flowchart LR
         python["Python"]
         pcbnew["pcbnew"]
         kicad_cli["kicad-cli"]
-        %% find_kicad_cli2["<tt>tool_paths</tt><br/><tt>find_kicad_cli()</tt><br/>Drawn here again for clarity."]
     end
 
     tests --> find_kicad_python --> python
@@ -321,16 +316,13 @@ flowchart LR
     python -->|"launch"| find_kicad_cli
     build_kidiff_env -->|"get path only"| find_kicad_cli
     find_kicad_cli --> kicad_cli
-    %% find_kicad_cli2 --> kicad_cli
-    
-    linkStyle default interpolate linear
 ```
 
 Note:
-- how Mermaid diagrams are rendered on GitHub is hard to predict. At the moment this looks like garbage, hence the "drawn here again" hack to try to retain some sort of clarity.
+- formatting Mermaid diagrams on GitHub is a nightmare. This is a best effort.
 - a key goal is to launch KiCad's Python. From there `pcbnew` and the rest of KiCad-Diff can be run.
 - the CLI wrappers have their own `find_kicad_python` functionality, because they run in a shell without a Python dependency.
-- the KiCad plugin is launched by KiCad's Python, but delegates to `kidiff/launcher.py`, which resolves the runtime Python, calls `build_kidiff_env()` and spawns the bundled `kidiff.py` as a detached process.
+- the KiCad plugin is launched by KiCad's Python, but delegates to `kidiff/launcher.py`. It resolves the runtime Python, calls `build_kidiff_env()` and spawns the bundled `kidiff.py` as a detached process.
 - `build_kidiff_env()` prepares the child process environment, and uses `find_kicad_cli()` just to add `kicad_cli` to the PATH. Other pathways use `find_kicad_cli()` to actually launch `kicad_cli`.
 
 ### Release
