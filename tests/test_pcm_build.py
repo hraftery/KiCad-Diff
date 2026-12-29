@@ -95,7 +95,7 @@ def test_build_package_stages_clean_tree_and_versioned_zip(tmp_path):
         assert ".pytest_cache" not in entry
         assert ".kidiff" not in entry
 
-    zip_path = output_dir / "{}-{}.zip".format(IDENTIFIER, version)
+    zip_path = output_dir / "{}_v{}.zip".format(IDENTIFIER, version)
     assert result["zip_path"] == zip_path
     assert zip_path.is_file()
     assert version in zip_path.name
@@ -275,7 +275,7 @@ def test_staging_excludes_caches_bytecode_and_generated_output(tmp_path):
         assert not entry.endswith(".pyc")
         assert not entry.endswith(".DS_Store")
 
-    assert result["zip_path"].name == "{}-9.8.7.zip".format(IDENTIFIER)
+    assert result["zip_path"].name == "{}_v9.8.7.zip".format(IDENTIFIER)
     with zipfile.ZipFile(str(result["zip_path"])) as archive:
         names = archive.namelist()
         assert "plugins/kidiff/assets/keep.js" in names
@@ -314,7 +314,7 @@ def test_cli_entry_point_builds_requested_output_dir(tmp_path):
 
     assert "PCM build failed" not in completed.stderr
     assert (output_dir / "pcm" / "metadata.json").is_file()
-    assert (output_dir / "{}-{}.zip".format(IDENTIFIER, version)).is_file()
+    assert (output_dir / "{}_v{}.zip".format(IDENTIFIER, version)).is_file()
     repo_meta = json.loads(
         (output_dir / IDENTIFIER / "metadata.json").read_text(encoding="utf-8")
     )

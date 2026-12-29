@@ -436,12 +436,12 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     assert commit_message == "Release v0.0.1\n\n- Test notes"
     packages = json.loads(git_bare(bare, "show", "v0.0.1:docs/pcm/packages.json"))
     pcm_entry = packages["packages"][0]["versions"][0]
-    pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2-0.0.1.zip"
+    pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2_v0.0.1.zip"
     assert pcm_zip.is_file()
     assert pcm_entry["version"] == "0.0.1"
     assert pcm_entry["download_url"] == (
         "https://github.com/hraftery/KiCad-Diff/releases/download/"
-        "v0.0.1/com.github.hraftery.KiCad-Diff2-0.0.1.zip"
+        "v0.0.1/com.github.hraftery.KiCad-Diff2_v0.0.1.zip"
     )
     assert pcm_entry["download_sha256"] == hashlib.sha256(
         pcm_zip.read_bytes()
@@ -562,7 +562,7 @@ def test_release_without_gh_prompts_and_prints_manual_commands(tmp_path):
     assert "Published GitHub release" not in result.stdout
     assert "gh run list" in result.stdout
     assert "gh release create" in result.stdout
-    pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2-0.0.1.zip"
+    pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2_v0.0.1.zip"
     assert str(pcm_zip) in result.stdout
     manual_notes = repo / "build" / "release-notes-v0.0.1.md"
     assert manual_notes.is_file()

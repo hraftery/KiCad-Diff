@@ -349,7 +349,7 @@ def build_package(repo_root=REPO_ROOT, output_dir=None, download_url=None, versi
     Output layout under ``output_dir`` (default ``<repo>/build``)::
 
         pcm/                                  # staged package tree
-        <identifier>-<version>.zip            # installable PCM archive
+        <identifier>_v<version>.zip            # installable PCM archive
         packages.json                         # PCM v2 repository package list
         <identifier>/metadata.json            # package metadata with download_*
     """
@@ -371,7 +371,7 @@ def build_package(repo_root=REPO_ROOT, output_dir=None, download_url=None, versi
     metadata = staging["metadata"]
     identifier = metadata["identifier"]
 
-    zip_name = "{}-{}.zip".format(identifier, version)
+    zip_name = "{}_v{}.zip".format(identifier, version)
     zip_path = output_dir / zip_name
     archive = create_archive(staging["staging_dir"], zip_path)
 

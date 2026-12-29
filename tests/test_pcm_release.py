@@ -41,7 +41,7 @@ def test_stage_release_pcm_builds_archive_and_publishes_metadata(tmp_path):
     version = _package_version()
 
     assert result["version"] == version
-    zip_path = output_dir / "{}-{}.zip".format(IDENTIFIER, version)
+    zip_path = output_dir / "{}_v{}.zip".format(IDENTIFIER, version)
     assert result["zip_path"] == zip_path
     assert zip_path.is_file()
     assert result["published_packages_path"] == repository_dir / "packages.json"
@@ -120,7 +120,7 @@ def test_stage_release_pcm_cli_prints_zip_path_and_honours_download_url(tmp_path
         check=True,
     )
     version = _package_version()
-    zip_path = output_dir / "{}-{}.zip".format(IDENTIFIER, version)
+    zip_path = output_dir / "{}_v{}.zip".format(IDENTIFIER, version)
 
     assert completed.stdout.strip() == str(zip_path)
     assert zip_path.is_file()
