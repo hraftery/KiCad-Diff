@@ -1,3 +1,7 @@
+## v1.0.0
+
+- Plugin included in release for first time.
+
 ## v0.1.1
 
 - Make plugin work.

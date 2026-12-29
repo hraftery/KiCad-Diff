@@ -1,0 +1,49 @@
+{
+    "$schema": "https://go.kicad.org/pcm/schemas/v2",
+    "name": "KiCad Diff 2",
+    "description": "Visual diff of KiCad PCB layouts and schematic sheets across Git, Subversion or Fossil revisions.",
+    "description_full": "KiCad Diff 2 compares two revisions of a KiCad project held in Git, Subversion or Fossil. A gallery of visual diffs highlights changed items using colour, and tables show the non-visual differences in board layers, schematic sheets and project configuration.\n\nIn KiCad 7-10 the toolbar button appears in the PCB Editor and launches a project-scoped diff covering the board layers and every schematic sheet. The standalone CLI also accepts a project directory or .kicad_pro file, or just a .kicad_pcb (board only) or .kicad_sch (schematic only).",
+    "identifier": "com.github.hraftery.KiCad-Diff2",
+    "type": "plugin",
+    "author": {
+        "name": "Heath Raftery",
+        "contact": {
+            "web": "https://github.com/hraftery"
+        }
+    },
+    "maintainer": {
+        "name": "Heath Raftery",
+        "contact": {
+            "web": "https://github.com/hraftery"
+        }
+    },
+    "license": "MIT",
+    "resources": {
+        "homepage": "https://github.com/hraftery/KiCad-Diff",
+        "repository": "https://github.com/hraftery/KiCad-Diff",
+        "issues": "https://github.com/hraftery/KiCad-Diff/issues"
+    },
+    "tags": [
+        "diff",
+        "git",
+        "svn",
+        "fossil"
+    ],
+    "versions": [
+        {
+            "version": "1.0.0",
+            "status": "development",
+            "kicad_version": "7.0",
+            "kicad_version_max": "10.0",
+            "runtime": "swig",
+            "platforms": [
+                "macos",
+                "linux"
+            ],
+            "download_url": "https://github.com/hraftery/KiCad-Diff/releases/download/v1.0.0/com.github.hraftery.KiCad-Diff2-1.0.0.zip",
+            "download_sha256": "cbe2576aba3afbff0915f495c95d53d9faa6dbbf082e3fe705757c90cbf130c6",
+            "download_size": 110938,
+            "install_size": 377269
+        }
+    ]
+}
