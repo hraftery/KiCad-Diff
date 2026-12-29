@@ -47,13 +47,15 @@ fi
 ###################################################
 # Check the last release workflow run for success #
 
+gh_available=1
 if ! command -v gh >/dev/null 2>&1; then
-  echo "gh is required to create the GitHub release and upload the PCM package." >&2
-  exit 1
+  gh_available=0
 fi
 
 workflow_ok=0
-if ! run_info=$(gh run list \
+if [[ "$gh_available" -eq 0 ]]; then
+  echo "Warning: gh is not available; skipping the release workflow check." >&2
+elif ! run_info=$(gh run list \
   --workflow release.yml \
   --branch "$release_branch" \
   --limit 1 \
@@ -81,7 +83,13 @@ fi
 
 if [[ "$workflow_ok" -ne 1 ]]; then
   answer=""
-  read -rp "Continue release anyway? [y/N]: " answer || true
+  if [[ "$gh_available" -eq 0 ]]; then
+    echo "Warning: without gh the GitHub release cannot be created automatically; its commands will be printed for you to run manually." >&2
+    printf 'Continue release anyway? [y/N]: ' >&2
+    read -r answer || true
+  else
+    read -rp "Continue release anyway? [y/N]: " answer || true
+  fi
   if [[ ! "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
     echo "Aborted." >&2
     exit 1
@@ -234,16 +242,37 @@ git push --atomic origin "$release_branch" "refs/tags/$version"
 release_body_tmp="$(mktemp)"
 trap 'rm -f "$release_body_tmp"' EXIT
 printf '%s\n' "$release_notes" > "$release_body_tmp"
-gh release create "$version" "$pcm_zip" \
-  --title "$version" \
-  --notes-file "$release_body_tmp" \
-  --verify-tag
-rm -f "$release_body_tmp"
-trap - EXIT
+if [[ "$gh_available" -eq 1 ]]; then
+  gh release create "$version" "$pcm_zip" \
+    --title "$version" \
+    --notes-file "$release_body_tmp" \
+    --verify-tag
+  rm -f "$release_body_tmp"
+  trap - EXIT
+else
+  manual_notes_file="${pcm_zip%/*}/release-notes-${version}.md"
+  cp "$release_body_tmp" "$manual_notes_file"
+  rm -f "$release_body_tmp"
+  trap - EXIT
+fi
 
 ##########
 # Finish #
 
 echo ""
 echo "Updated working copy to $version, tagged and pushed to origin."
-echo "Published GitHub release with $(basename "$pcm_zip")."
+if [[ "$gh_available" -eq 1 ]]; then
+  echo "Published GitHub release with $(basename "$pcm_zip")."
+else
+  echo "The gh tool was not available so the following commands were not executed."
+  echo "Run them manually or use the GitHub website to do the same."
+  echo ""
+  echo "  # Check the last release workflow run"
+  printf '  gh run list --workflow release.yml --branch %q --limit 1 --json status,conclusion,url --jq %q\n' \
+    "$release_branch" \
+    '.[0] // empty | [(.status // ""), (.conclusion // ""), (.url // "")] | join("|")'
+  echo ""
+  echo "  # Create the GitHub release with the PCM package attached"
+  printf '  gh release create %q %q --title %q --notes-file %q --verify-tag\n' \
+    "$version" "$pcm_zip" "$version" "$manual_notes_file"
+fi

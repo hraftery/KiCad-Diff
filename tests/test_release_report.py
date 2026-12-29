@@ -336,7 +336,34 @@ def prepare_release_repo(tmp_path, badges):
     return repo, bare
 
 
-def release_test_env(repo):
+def release_test_env(repo, gh_available=True):
+    env = release_env()
+    if not gh_available:
+        # Build a PATH containing the tools release.sh needs but no gh.
+        fake_bin = repo.parent / "no-gh-bin"
+        fake_bin.mkdir(exist_ok=True)
+        for name in (
+            "bash",
+            "git",
+            "python3",
+            "mktemp",
+            "rm",
+            "mkdir",
+            "cp",
+            "grep",
+            "basename",
+            "dirname",
+            "cat",
+            "mv",
+        ):
+            target = sys.executable if name == "python3" else shutil.which(name)
+            assert target, name
+            link = fake_bin / name
+            if not link.exists():
+                link.symlink_to(target)
+        env["PATH"] = str(fake_bin)
+        return env
+
     fake_bin = repo.parent / "fake-bin"
     fake_bin.mkdir(exist_ok=True)
     gh_calls = repo.parent / "gh-calls.log"
@@ -360,7 +387,6 @@ def release_test_env(repo):
         "exit 1\n"
     )
     gh.chmod(0o755)
-    env = release_env()
     env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
     env["GH_CALL_LOG"] = str(gh_calls)
     return env
@@ -514,3 +540,58 @@ def test_release_fails_if_github_release_cannot_be_created(tmp_path):
     assert "gh release failed" in result.stderr
     # The tag was pushed before the release asset upload failed.
     assert git_bare(bare, "tag").split() == ["v0.0.1"]
+
+
+def test_release_without_gh_prompts_and_prints_manual_commands(tmp_path):
+    repo, bare = prepare_release_repo(tmp_path, {})
+    env = release_test_env(repo, gh_available=False)
+    result = subprocess.run(
+        ["bash", str(repo / "release" / "release.sh")],
+        cwd=str(repo),
+        input="y\npatch\nTest notes\n\n",
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "gh is not available" in result.stderr
+    assert "Continue release anyway?" in result.stderr
+    assert "Published GitHub release" not in result.stdout
+    assert "gh run list" in result.stdout
+    assert "gh release create" in result.stdout
+    pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2-0.0.1.zip"
+    assert str(pcm_zip) in result.stdout
+    manual_notes = repo / "build" / "release-notes-v0.0.1.md"
+    assert manual_notes.is_file()
+    assert manual_notes.read_text() == "- Test notes\n"
+    assert str(manual_notes) in result.stdout
+    assert git_bare(bare, "tag").split() == ["v0.0.1"]
+    changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
+    assert changed == [
+        "RELEASE_NOTES.md",
+        "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
+        "docs/pcm/packages.json",
+        "kidiff/__init__.py",
+    ]
+
+
+def test_release_without_gh_can_abort(tmp_path):
+    repo, bare = prepare_release_repo(tmp_path, {})
+    env = release_test_env(repo, gh_available=False)
+    result = subprocess.run(
+        ["bash", str(repo / "release" / "release.sh")],
+        cwd=str(repo),
+        input="n\n",
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "Aborted." in result.stderr
+    assert "Continue release anyway?" in (result.stdout + result.stderr)
+    assert "Version bump" not in result.stdout
+    assert "Release note dot points" not in result.stdout
+    assert not (repo / "RELEASE_NOTES.md").exists()
+    assert git_bare(bare, "tag").split() == []

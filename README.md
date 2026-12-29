@@ -274,6 +274,8 @@ Use this diagram to understand how the various entrypoints discover the dependen
 ```mermaid
 ---
 config:
+  # The "layered" layout was introduced in 12.3.0. It supports curved, stepped and straight edge
+  # routing. GitHub supports 12.4.1, but my renderer is only 12.2.0, so haven't experimented yet.
   layout: dagre
   flowchart:
     curve: basis
@@ -368,8 +370,10 @@ check workflow run succeeded (asking before continuing if not). It:
 1. pushes the tagged commit
 1. creates the GitHub release with the PCM zip file attached.
 
-It requires the GitHub CLI (`gh`) to be installed and authenticated: the release uses
-`gh release create` to publish the archive at the stable URL recorded in
-`docs/pcm/packages.json`. Set `PCM_DOWNLOAD_URL` to record a different stable download URL, though
-the zip file is still uploaded as a GitHub release asset. The PCM package version comes solely
-from `kidiff/__init__.py`.
+The script uses the GitHub CLI (`gh`) to check the last workflow run, and to attach the archive
+to the release. If `gh` is not available, the script warns, prompts whether to continue, and if
+accepted skips the workflow check and prints the commands to run manually instead.
+
+By default the PCM metadata lists the GitHub release asset as the download URL. Set
+`PCM_DOWNLOAD_URL` to record a different download URL. The zip file is uploaded as a GitHub
+release asset regardless.
