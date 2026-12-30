@@ -31,7 +31,7 @@ Then install **KiCad Diff 2**. A **KiCad Diff (kidiff)** toolbar button appears 
 Editor.
 
 The prerequisites for the plugin are the same as the command line tool. See
-[Dependencies](README.md#dependencies) for details.
+[Requirements](README.md#requirements) for details.
 
 ### Supported KiCad versions
 

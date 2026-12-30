@@ -6,107 +6,40 @@
 | --- | :---: |
 | [![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json)](https://github.com/hraftery/KiCad-Diff/tags) | [![KiCad 7 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-git.json)][workflow-badge] [![KiCad 8 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-git.json)][workflow-badge] [![KiCad 9 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-git.json)][workflow-badge] [![KiCad 10 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-git.json)][workflow-badge] <br/> [![KiCad 7 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-svn.json)][workflow-badge] [![KiCad 8 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-svn.json)][workflow-badge] [![KiCad 9 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-svn.json)][workflow-badge] [![KiCad 10 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-svn.json)][workflow-badge] <br/> [![KiCad 7 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-fossil.json)][workflow-badge] [![KiCad 8 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-fossil.json)][workflow-badge] [![KiCad 9 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-fossil.json)][workflow-badge] [![KiCad 10 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-fossil.json)][workflow-badge] |
 
-Visually compare revisions of KiCad schematic and PCB files.
+**Visually compare revisions of KiCad schematic and PCB files.**
 
 <p align="center">
   <img src="docs/triptych-crop.png" width="600" alt="Hero shot">
 </p>
 
-KiCad-Diff exports the sheets of a schematic and the layers of a board to SVG, presenting the
-differences between two revisions as a gallery of images on a web page. Clicking on a tile shows
-a visual diff that can be zoomed and panned, highlighting differences with colour.
+KiCad-Diff shows the differences between two revisions of a KiCad project as a
+[gallery](#screenshots) of schematic sheets and board layers on a web page. Clicking on a tile
+shows a visual diff, highlighting differences with colour.
 
-The revisions are also analysed for non-graphical differences. Those characterstics are presented
-in tables showing their values side-by-side for easy comparison.
+The two revisions are also analysed for non-graphical differences. Those characterstics are
+presented in tables showing their values side-by-side for easy comparison.
 
 Files and characteristics that are the same are clearly indicated, and the visual diff can be
 zoomed to include only the section that is different. This makes subtle differences easy to spot.
 
-## History
+## Requirements
 
-This project is a overhaul of the genre-defining [KiCad-Diff](https://github.com/Gasman2014/KiCad-Diff)
-project. The concept, architecture, underlying diff method and style are all due to the original.
-This overhaul introduces test, agent, version and CI architecture, establishes support for modern
-KiCad, and replaces the plugin to be compatible with KiCad's V2 schema. The CI process runs tests
-on this project that use a private repo of KiCad project test fixtures, and it publishes plugin
-release artefacts attached to this project. The overhaul also introduces dozens of features and
-bug fixes, reframes the fundamental target to be the KiCad project instead of the board, and
-focuses on guiding the user towards differences, rather than presenting them for the user to find.
-
-This is approaching [Ship of Theseus](https://en.wikipedia.org/wiki/Ship_of_Theseus) scale
-changes, hence the use of the "2" moniker to provide a clear distinction.
-
-### Roadmap
-
-The support for KiCad 7 through 10 was deliberately chosen to provide wide compatibility with
-operating systems, Python installations and KiCad itself, while also committing to the modern
-`kicad-cli` tool for artefact generation. Targeting these versions also allows for a standard
-approach to plugin packaging with the [Plugin and Content Manager](https://dev-docs.kicad.org/en/addons/index.html#_the_plugin_and_content_manager) (PCM).
-
-However, KiCad 10 is the last version to support the SWIG-based Python bindings. Going forward,
-this project will need to move to the [IPC API](https://dev-docs.kicad.org/en/apis-and-binding/ipc-api/for-addon-developers/#_api_status_and_goals).
-
-Thus the groundwork has been laid, with the plugin already using the modern [v2 schema](https://dev-docs.kicad.org/en/addons/index.html#_metadata_file_format)
-and a launcher created to abstract the plugin from the internals. This project is also geared to
-target a KiCad *project* rather than just a *board*, ready to take advantage of KiCad 11's
-Schematic Editor plugin support.
-
-## Instructions
-
-### Dependencies
-
-- KiCad 7 or later
+- KiCad 7, 8, 9 or 10.
   - Python 3.7 or later
-  - `pcbnew` (the KiCad Python library)
-  - `wxPython` (for the revision picker ui)
-- A version control tool like Git, Fossil or Subversion.
+  - `pcbnew` (KiCad's Python library)
+  - `wxPython` (for the revision picker window)
+- A version control tool: Git, Fossil or Subversion.
   - The associated `git`, `fossil` or `svn` command line tool must be available on your PATH.
 
-#### Installing Python dependencies
-
-By default, a KiCad install includes the Python, `pcbnew` and `wxPython` dependencies, so there is
-nothing more to be done. Technically KiCad [supports Python 3.6](https://gitlab.com/kicad/code/kicad/-/blob/1ed62b5336bb1915348f6e3bf1c2b564a0921b46/CMakeLists.txt#L984), but is typically [bundled with Python 3.8](https://gitlab.com/kicad/packaging/kicad-mac-builder/-/blob/702eca9a25419af83278914433dc77931c1d40da/kicad-mac-builder/CMakeLists.txt#L46) or later. This project uses features (eg. `subprocess` and `dataclasses`) that require at least Python 3.7.
-
-If your KiCad build doesn't include `wxPython`, the following will install it in your system wide
-Python install:
-
-```bash
-cd KiCad-Diff
-pip3 install -r requirements.txt
-```
-
-Or on Ubuntu, install it with:
-```bash
-sudo apt install python3-wxgtk4.0
-```
-
-### KiCad tool discovery
-
-KiCad-Diff creates diffs based on exports from the KiCad design files. Board exports are made
-with the Python library `pcbnew`, while schematic exports are generated using KiCad's `kicad-cli`.
-So KiCad-Diff must be able to find KiCad's installation. It does this with `kidiff/tool_paths.py`.
-
-The expected location depends on the OS:
-
-- macOS: inside the app bundle `/Applications/KiCad/KiCad.app`.
-- Linux: in package locations: `/usr/bin`; `/usr/local/bin`; Snap; Flatpak; or `/opt/kicad`.
-- Windows: under `Program Files/KiCad/<version>/bin`.
-
-For convenient command line use, the `bin/kidiff` and `bin/plot_kicad_pcb` wrappers first find
-and launch KiCad's Python. Set `KICAD_CUSTOM_PATH` to a KiCad `.app` bundle to override the
-macOS location.
-
-If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and continues
-with PCB-only output.
-
-See [Entrypoints](#entrypoints) for more information.
+Generally if you have KiCad installed and are using version control, these requirements are met.
+See [Installing dependencies](#installing-python-dependencies) for further details.
 
 ## Usage
 
-### Installing the KiCad plugin
+### KiCad plugin
 
-In KiCad 7-10, open the Plugin and Content Manager and add the KiCad-Diff 2 package
-repository URL:
+The easiest way to use KiCad-Diff is via the KiCad plugin. In KiCad open the
+**Plugin and Content Manager** and add the KiCad-Diff 2 package repository URL:
 
 ```text
 https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json
@@ -115,12 +48,12 @@ https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.j
 Then install **KiCad Diff 2**.
 
 A new KiCad-Diff toolbar button will appear in the PCB Editor. Click it to run
-KiCad-Diff on the open project (board and schematic). Save the project files before
-running to ensure KiCad-Diff sees the latest copy.
+KiCad-Diff on the open project. Save the project files before running to ensure
+KiCad-Diff sees the latest copy.
 
 See [plugin.md](docs/plugin.md) for more details on the plugin.
 
-### Running from the command line
+### From the command line
 
 1. Clone or download the [KiCad-Diff repository](https://github.com/hraftery/KiCad-Diff).
 1. Add the `bin` folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be
@@ -132,14 +65,12 @@ cd KiCad-Diff
 source env.sh
 ```
 
-Make sure you have a SCM tool (`git`, `fossil` or `svn`) available on your PATH too.
-
 Then simply run `kidiff`. By default you will be prompted for the information it needs.
 
 ### Ending a session
 
 To stop `kidiff`, simply close the webpage window and then hit Ctrl-C in `kidiff`'s terminal
-window to stop the server. Alternatively the **X** button in the webpage will stop the server
+window to stop the server. Alternatively the **(X)** button in the webpage will stop the server
 for you.
 
 When using the KiCad plugin, the terminal is not visible. So if the webpage is closed the
@@ -174,33 +105,62 @@ optional arguments for development use:
   --dev, --live-assets  Link webserver to source files, so changes can be seen live.
 ```
 
-### Usage examples
+### CLI usage examples
 
 ```bash
-# With a Git repo
-kidiff led_test.kicad_pcb
+# Infer the source control management tool (precedence: Git > Fossil > SVN)
+kidiff my_kicad_project.kicad_pro
 
-# Forcing an specific SCM when more than one is available (Precedence: Git > Fossil > SVN)
-kidiff led_test.kicad_pcb --scm fossil
+# Diff the board only, and force an specific source control management (SCM) tool.
+kidiff my_kicad_project.kicad_pcb --scm fossil
 
-# With a SVN repo, comparing revision 1 and 3
-kidiff led_test.kicad_pcb -a 1 -b 3 -s svn
+# Specify a Subversion repo, comparing revision 1 and 3
+kidiff my_kicad_project.kicad_pro -a 1 -b 3 -s svn
 ```
 
-## Troubleshooting
+### Installing Python dependencies
 
-When using the command line tool, there should be some output in the launch terminal. Please copy
-this and include it in any issues posted. If the program is not working, check that you can run
-run the `plot_kicad_pcb` routine directly by invoking it from the command line and passing the
-name of the `*.kicad_pcb` file.
+By default, a KiCad install includes the Python, `pcbnew` and `wxPython` dependencies, so there is
+nothing more to be done.
+
+Technically KiCad [supports Python 3.6](https://gitlab.com/kicad/code/kicad/-/blob/1ed62b5336bb1915348f6e3bf1c2b564a0921b46/CMakeLists.txt#L984),
+but is typically [bundled with Python 3.8](https://gitlab.com/kicad/packaging/kicad-mac-builder/-/blob/702eca9a25419af83278914433dc77931c1d40da/kicad-mac-builder/CMakeLists.txt#L46)
+or later. This project uses features (eg. `subprocess` and `dataclasses`) that require at least
+Python 3.7.
+
+If your KiCad build doesn't include `wxPython`, the following will install it in your system wide
+Python install:
 
 ```bash
-plot_kicad_pcb board.kicad_pcb
+cd KiCad-Diff
+pip3 install -r requirements.txt
 ```
 
-When using the plugin, the terminal output is not visible. The plugin attempts to catch any
-unexpected behaviour and show the output in dialog. If that is not sufficient, the run log
-will be written to `.kidiff/kidiff.log` in the directory of the project open in KiCad.
+Or on Ubuntu, install it with:
+```bash
+sudo apt install python3-wxgtk4.0
+```
+
+### KiCad tool discovery
+
+KiCad-Diff creates diffs based on PNG exports from the KiCad design files. Board exports are made
+with the Python library `pcbnew`, while schematic exports are generated using KiCad's `kicad-cli`.
+So KiCad-Diff must be able to find KiCad's installation. It does this with `kidiff/tool_paths.py`.
+
+The expected location depends on the OS:
+
+- macOS: inside the app bundle `/Applications/KiCad/KiCad.app`.
+  - Set `KICAD_CUSTOM_PATH` to a KiCad `.app` bundle to override the macOS location.
+- Linux: in package locations: `/usr/bin`; `/usr/local/bin`; Snap; Flatpak; or `/opt/kicad`.
+- Windows: under `Program Files/KiCad/<version>/bin`.
+
+For convenient command line use, the `bin/kidiff` and `bin/plot_kicad_pcb` wrappers first find
+and launch KiCad's Python.
+
+If `kicad-cli` cannot be found, `kidiff` prints a warning, skips schematic export and continues
+with PCB-only output.
+
+See [Entrypoints](#entrypoints) for more information.
 
 ## User Interface
 
@@ -250,6 +210,50 @@ Clicking any of the tiles opens that sheet/layer in a triptych view. It shows:
   Attributes Diff
   <br>
 </p>
+
+## Troubleshooting
+
+When using the command line tool, there should be some output in the launch terminal. Please copy
+this and include it in any issues posted. If the program is not working, check that you can run
+run the `plot_kicad_pcb` routine directly by invoking it from the command line and passing the
+name of the `*.kicad_pcb` file.
+
+```bash
+plot_kicad_pcb board.kicad_pcb
+```
+
+When using the plugin, the terminal output is not visible. The plugin attempts to catch any
+unexpected behaviour and show the output in dialog. If that is not sufficient, the run log
+will be written to `.kidiff/kidiff.log` in the directory of the project open in KiCad.
+
+## History
+
+This project is a overhaul of the genre-defining [KiCad-Diff](https://github.com/Gasman2014/KiCad-Diff)
+project. The concept, architecture, underlying diff method and style are all due to the original.
+This overhaul introduces test, agent, version and CI architecture, establishes support for modern
+KiCad, and replaces the plugin to be compatible with KiCad's V2 schema. The CI process runs tests
+on this project that use a private repo of KiCad project test fixtures, and it publishes plugin
+release artefacts attached to this project. The overhaul also introduces dozens of features and
+bug fixes, reframes the fundamental target to be the KiCad project instead of the board, and
+focuses on guiding the user towards differences, rather than presenting them for the user to find.
+
+This is approaching [Ship of Theseus](https://en.wikipedia.org/wiki/Ship_of_Theseus) scale
+changes, hence the use of the "2" moniker to provide a clear distinction.
+
+### Roadmap
+
+The support for KiCad 7 through 10 was deliberately chosen to provide wide compatibility with
+operating systems, Python installations and KiCad itself, while also committing to the modern
+`kicad-cli` tool for artefact generation. Targeting these versions also allows for a standard
+approach to plugin packaging with the [Plugin and Content Manager](https://dev-docs.kicad.org/en/addons/index.html#_the_plugin_and_content_manager) (PCM).
+
+However, KiCad 10 is the last version to support the SWIG-based Python bindings. Going forward,
+this project will need to move to the [IPC API](https://dev-docs.kicad.org/en/apis-and-binding/ipc-api/for-addon-developers/#_api_status_and_goals).
+
+Thus the groundwork has been laid, with the plugin already using the modern [v2 schema](https://dev-docs.kicad.org/en/addons/index.html#_metadata_file_format)
+and a launcher created to abstract the plugin from the internals. This project is also geared to
+target a KiCad *project* rather than just a *board*, ready to take advantage of KiCad 11's
+Schematic Editor plugin support.
 
 ## Development
 
