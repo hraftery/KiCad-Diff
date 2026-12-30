@@ -6,9 +6,8 @@
 | --- | :---: |
 | [![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json)](https://github.com/hraftery/KiCad-Diff/tags) | [![KiCad 7 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-git.json)][workflow-badge] [![KiCad 8 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-git.json)][workflow-badge] [![KiCad 9 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-git.json)][workflow-badge] [![KiCad 10 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-git.json)][workflow-badge] <br/> [![KiCad 7 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-svn.json)][workflow-badge] [![KiCad 8 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-svn.json)][workflow-badge] [![KiCad 9 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-svn.json)][workflow-badge] [![KiCad 10 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-svn.json)][workflow-badge] <br/> [![KiCad 7 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-fossil.json)][workflow-badge] [![KiCad 8 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-fossil.json)][workflow-badge] [![KiCad 9 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-fossil.json)][workflow-badge] [![KiCad 10 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-fossil.json)][workflow-badge] |
 
-**Visually compare revisions of KiCad schematic and PCB files.**
-
 <p align="center">
+  <b>Visually compare revisions of KiCad schematic and PCB files.</b>
   <img src="docs/triptych-crop.png" width="600" alt="Hero shot">
 </p>
 
@@ -32,7 +31,7 @@ zoomed to include only the section that is different. This makes subtle differen
   - The associated `git`, `fossil` or `svn` command line tool must be available on your PATH.
 
 Generally if you have KiCad installed and are using version control, these requirements are met.
-See [Installing dependencies](#installing-python-dependencies) for further details.
+See [Installing dependencies](#installing-dependencies) for further details.
 
 ## Usage
 
@@ -105,7 +104,7 @@ optional arguments for development use:
   --dev, --live-assets  Link webserver to source files, so changes can be seen live.
 ```
 
-### CLI usage examples
+#### CLI usage examples
 
 ```bash
 # Infer the source control management tool (precedence: Git > Fossil > SVN)
@@ -118,7 +117,7 @@ kidiff my_kicad_project.kicad_pcb --scm fossil
 kidiff my_kicad_project.kicad_pro -a 1 -b 3 -s svn
 ```
 
-### Installing Python dependencies
+## Installing dependencies
 
 By default, a KiCad install includes the Python, `pcbnew` and `wxPython` dependencies, so there is
 nothing more to be done.
