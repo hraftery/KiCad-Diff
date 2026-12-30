@@ -25,6 +25,8 @@ on:
     branches:
       - master
     paths-ignore:
+      - .*
+      - AGENTS.md
       - README.md
       - RELEASE_NOTES.md
       - docs/**
