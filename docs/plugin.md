@@ -139,12 +139,14 @@ Package metadata uses the PCM v2 schema:
 - **License:** MIT.
 
 The packaged `metadata.json` contains the version from `kidiff/__init__.py` and deliberately
-omits download fields. Repository metadata is published in the committed `docs/pcm/` tree:
+omits download fields. The generated repository metadata is published in the committed
+`docs/pcm/` tree; do not edit these files by hand (see `docs/pcm/README.md`):
 
-- `docs/pcm/repository.json` — the PCM repository descriptor, including the URL, SHA-256 and
-  update timestamp of `packages.json`.
-- `docs/pcm/packages.json` — the PCM repository package list referenced by `repository.json`.
-- `docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json` — per-package metadata.
+- `docs/pcm/repository.json` — generated PCM repository descriptor, including the URL, SHA-256
+  and update timestamp of `packages.json`.
+- `docs/pcm/packages.json` — generated PCM repository package list referenced by
+  `repository.json`.
+- `docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json` — generated per-package metadata.
 
 These record the real `download_url`, `download_sha256`, `download_size` and `install_size` for
 the release asset. The stable repository URL (the one to add in KiCad) is:

@@ -45,7 +45,7 @@ repository URL:
 https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/repository.json
 ```
 
-Then install **KiCad Diff 2**.
+Then select the new "KiCad-Diff" repository and install **KiCad Diff 2**.
 
 A new KiCad-Diff toolbar button will appear in the PCB Editor. Click it to run
 KiCad-Diff on the open project. Save the project files before running to ensure
