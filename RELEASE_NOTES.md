@@ -1,3 +1,7 @@
+## v1.0.1
+
+- Ready for first plugin test.
+
 ## v1.0.0
 
 - Plugin included in release for first time.

@@ -31,7 +31,7 @@
     ],
     "versions": [
         {
-            "version": "1.0.0",
+            "version": "1.0.1",
             "status": "development",
             "kicad_version": "7.0",
             "kicad_version_max": "10.0",
@@ -40,9 +40,9 @@
                 "macos",
                 "linux"
             ],
-            "download_url": "https://github.com/hraftery/KiCad-Diff/releases/download/v1.0.0/com.github.hraftery.KiCad-Diff2-1.0.0.zip",
-            "download_sha256": "cbe2576aba3afbff0915f495c95d53d9faa6dbbf082e3fe705757c90cbf130c6",
-            "download_size": 110938,
+            "download_url": "https://github.com/hraftery/KiCad-Diff/releases/download/v1.0.1/com.github.hraftery.KiCad-Diff2_v1.0.1.zip",
+            "download_sha256": "0d8048d46e0f7e2a4e44849d7a5bce3ee74c3dfbf9c2267844237ebe4b3d6033",
+            "download_size": 110940,
             "install_size": 377269
         }
     ]
