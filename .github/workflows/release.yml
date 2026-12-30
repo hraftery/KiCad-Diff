@@ -30,6 +30,7 @@ on:
       - docs/**
       - kidiff/__init__.py
       - tests/**
+      - kicad/**
 
 permissions:
   # contents: write is needed to publish the badge JSON to the badges branch.
