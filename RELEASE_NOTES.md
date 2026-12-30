@@ -1,3 +1,7 @@
+## v1.0.2
+
+- Correct PCM url to repository.json, not packages.json.
+
 ## v1.0.1
 
 - Ready for first plugin test.
