@@ -1,0 +1,17 @@
+{
+    "$schema": "https://go.kicad.org/pcm/schemas/v2#/definitions/Repository",
+    "name": "KiCad-Diff",
+    "packages": {
+        "url": "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json",
+        "sha256": "a61e2d0cef4f8e029794fc88c5c2b0a907015868d0a7bf81dd149f485dd1e17e",
+        "update_timestamp": 1798631539,
+        "update_time_utc": "2026-12-30 11:52:19"
+    },
+    "schema_version": 2,
+    "maintainer": {
+        "name": "Heath Raftery",
+        "contact": {
+            "web": "https://github.com/hraftery"
+        }
+    }
+}

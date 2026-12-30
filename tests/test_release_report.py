@@ -427,6 +427,7 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
         "docs/badges/release.json",
         "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
         "docs/pcm/packages.json",
+        "docs/pcm/repository.json",
         "kidiff/__init__.py",
     ]
     assert git_bare(bare, "show", "v0.0.1:kidiff/__init__.py") == (
@@ -434,7 +435,19 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     )
     commit_message = git_bare(bare, "log", "-1", "--format=%B", "v0.0.1").strip()
     assert commit_message == "Release v0.0.1\n\n- Test notes"
-    packages = json.loads(git_bare(bare, "show", "v0.0.1:docs/pcm/packages.json"))
+    packages_text = git_bare(bare, "show", "v0.0.1:docs/pcm/packages.json")
+    packages = json.loads(packages_text)
+    repository = json.loads(
+        git_bare(bare, "show", "v0.0.1:docs/pcm/repository.json")
+    )
+    assert repository["schema_version"] == 2
+    assert repository["packages"]["url"] == (
+        "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
+        "docs/pcm/packages.json"
+    )
+    assert repository["packages"]["sha256"] == hashlib.sha256(
+        packages_text.encode("utf-8")
+    ).hexdigest()
     pcm_entry = packages["packages"][0]["versions"][0]
     pcm_zip = repo / "build" / "com.github.hraftery.KiCad-Diff2_v0.0.1.zip"
     assert pcm_zip.is_file()
@@ -521,6 +534,7 @@ def test_release_without_badges_branch_still_releases(tmp_path):
         "RELEASE_NOTES.md",
         "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
         "docs/pcm/packages.json",
+        "docs/pcm/repository.json",
         "kidiff/__init__.py",
     ]
 
@@ -574,6 +588,7 @@ def test_release_without_gh_prompts_and_prints_manual_commands(tmp_path):
         "RELEASE_NOTES.md",
         "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
         "docs/pcm/packages.json",
+        "docs/pcm/repository.json",
         "kidiff/__init__.py",
     ]
 

@@ -5,7 +5,9 @@ The builder uses only the Python standard library and is cross-platform.  It
 stages a clean package tree under ``build/pcm/``, embeds ``metadata.json``
 without repository-only download fields, creates a versioned ZIP archive, and
 writes the separate repository metadata files that carry the archive's
-download URL, SHA-256, download size and install size.
+download URL, SHA-256, download size and install size.  It also writes the
+``repository.json`` descriptor that KiCad's PCM fetches from the repository
+URL and which points at the generated ``packages.json``.
 
 Usage:
     python3 kicad/pcm/build_pcm.py
@@ -15,6 +17,7 @@ Usage:
 
 import argparse
 import copy
+import datetime
 import hashlib
 import json
 import os
@@ -26,8 +29,13 @@ import zipfile
 
 
 SCHEMA_V2 = "https://go.kicad.org/pcm/schemas/v2"
+SCHEMA_V2_REPOSITORY = SCHEMA_V2 + "#/definitions/Repository"
 PACKAGE_IDENTIFIER = "com.github.hraftery.KiCad-Diff2"
 GITHUB_REPO = "hraftery/KiCad-Diff"
+REPOSITORY_NAME = "KiCad-Diff"
+DEFAULT_PACKAGES_URL = (
+    "https://raw.githubusercontent.com/{}/master/docs/pcm/packages.json".format(GITHUB_REPO)
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "build"
@@ -179,6 +187,39 @@ def build_repository_metadata(
     version_entry["download_size"] = int(download_size)
     version_entry["install_size"] = int(install_size)
     return metadata
+
+
+def build_repository_descriptor(
+    package_metadata,
+    packages_url,
+    packages_sha256,
+    update_time=None,
+):
+    """Return the PCM repository descriptor that points at ``packages.json``.
+
+    ``schema_version`` 2 selects the v2 schema in KiCad 10+.  KiCad 7-9 ignore
+    that field and validate the same descriptor and package list against their
+    bundled v1 schema, so both documents are kept valid under v1 and v2.
+    """
+
+    if update_time is None:
+        update_time = datetime.datetime.now(datetime.timezone.utc)
+    update_time = update_time.replace(microsecond=0)
+
+    descriptor = {
+        "$schema": SCHEMA_V2_REPOSITORY,
+        "name": REPOSITORY_NAME,
+        "packages": {
+            "url": packages_url,
+            "sha256": packages_sha256,
+            "update_timestamp": int(update_time.timestamp()),
+            "update_time_utc": update_time.strftime("%Y-%m-%d %H:%M:%S"),
+        },
+        "schema_version": 2,
+    }
+    if package_metadata.get("maintainer"):
+        descriptor["maintainer"] = copy.deepcopy(package_metadata["maintainer"])
+    return descriptor
 
 
 def _should_exclude_dir(name):
@@ -343,13 +384,21 @@ def create_archive(staging_dir, zip_path):
     }
 
 
-def build_package(repo_root=REPO_ROOT, output_dir=None, download_url=None, version=None):
+def build_package(
+    repo_root=REPO_ROOT,
+    output_dir=None,
+    download_url=None,
+    version=None,
+    packages_url=None,
+    update_time=None,
+):
     """Build the staged tree, ZIP archive and repository metadata files.
 
     Output layout under ``output_dir`` (default ``<repo>/build``)::
 
         pcm/                                  # staged package tree
         <identifier>_v<version>.zip            # installable PCM archive
+        repository.json                       # PCM repository descriptor
         packages.json                         # PCM v2 repository package list
         <identifier>/metadata.json            # package metadata with download_*
     """
@@ -409,6 +458,20 @@ def build_package(repo_root=REPO_ROOT, output_dir=None, download_url=None, versi
         encoding="utf-8",
     )
 
+    if packages_url is None:
+        packages_url = DEFAULT_PACKAGES_URL
+    repository_descriptor = build_repository_descriptor(
+        metadata,
+        packages_url=packages_url,
+        packages_sha256=sha256_file(packages_path),
+        update_time=update_time,
+    )
+    repository_path = output_dir / "repository.json"
+    repository_path.write_text(
+        json.dumps(repository_descriptor, indent=4) + "\n",
+        encoding="utf-8",
+    )
+
     return {
         "version": version,
         "identifier": identifier,
@@ -420,6 +483,9 @@ def build_package(repo_root=REPO_ROOT, output_dir=None, download_url=None, versi
         "repository_metadata": repository_metadata,
         "repository_metadata_path": repository_metadata_path,
         "packages_path": packages_path,
+        "packages_url": packages_url,
+        "repository_descriptor": repository_descriptor,
+        "repository_path": repository_path,
         **archive,
     }
 
@@ -446,6 +512,14 @@ def parse_args(argv=None):
         default=None,
         help="Override the package version (default: read from kidiff/__init__.py)",
     )
+    parser.add_argument(
+        "--packages-url",
+        default=None,
+        help=(
+            "URL recorded in repository.json for packages.json (default: the "
+            "GitHub raw URL for docs/pcm/packages.json)"
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -457,6 +531,7 @@ def main(argv=None):
             output_dir=args.output_dir,
             download_url=args.download_url,
             version=args.version,
+            packages_url=args.packages_url,
         )
     except BuildError as error:
         print("PCM build failed: {}".format(error), file=sys.stderr)
@@ -468,6 +543,7 @@ def main(argv=None):
     print("SHA-256:                {}".format(result["download_sha256"]))
     print("Download size (bytes):  {}".format(result["download_size"]))
     print("Install size (bytes):   {}".format(result["install_size"]))
+    print("Repository descriptor:  {}".format(result["repository_path"]))
     print("Repository packages:    {}".format(result["packages_path"]))
     print("Repository metadata:    {}".format(result["repository_metadata_path"]))
     return 0

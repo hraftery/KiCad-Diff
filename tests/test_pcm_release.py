@@ -9,6 +9,8 @@ import subprocess
 import sys
 import zipfile
 
+from pcm_schema import SCHEMAS, validate
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "release" / "helpers" / "stage_release_pcm.py"
@@ -45,6 +47,7 @@ def test_stage_release_pcm_builds_archive_and_publishes_metadata(tmp_path):
     assert result["zip_path"] == zip_path
     assert zip_path.is_file()
     assert result["published_packages_path"] == repository_dir / "packages.json"
+    assert result["published_repository_path"] == repository_dir / "repository.json"
     assert result["published_metadata_path"] == (
         repository_dir / IDENTIFIER / "metadata.json"
     )
@@ -52,11 +55,25 @@ def test_stage_release_pcm_builds_archive_and_publishes_metadata(tmp_path):
     packages = json.loads(
         result["published_packages_path"].read_text(encoding="utf-8")
     )
+    repository = json.loads(
+        result["published_repository_path"].read_text(encoding="utf-8")
+    )
     metadata = json.loads(
         result["published_metadata_path"].read_text(encoding="utf-8")
     )
     assert packages["packages"] == [metadata]
     assert metadata == result["repository_metadata"]
+    assert repository == result["repository_descriptor"]
+    assert repository["packages"]["url"] == (
+        "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
+        "docs/pcm/packages.json"
+    )
+    assert repository["packages"]["sha256"] == hashlib.sha256(
+        result["published_packages_path"].read_bytes()
+    ).hexdigest()
+    for schema_name in sorted(SCHEMAS):
+        validate(repository, schema_name, "Repository")
+        validate(packages, schema_name, "PackageArray")
 
     entry = metadata["versions"][0]
     assert metadata["identifier"] == IDENTIFIER
@@ -95,6 +112,7 @@ def test_stage_release_pcm_replaces_stale_metadata(tmp_path):
     )
 
     assert not stale.exists()
+    assert result["published_repository_path"].is_file()
     assert result["published_packages_path"].is_file()
     assert result["published_metadata_path"].is_file()
 

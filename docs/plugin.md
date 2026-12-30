@@ -24,7 +24,7 @@ on the PATH, and to allow it to be monitored for logging and stop/restart purpos
 In KiCad 7–10, open **Plugin and Content Manager**, add this package repository URL:
 
 ```text
-https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json
+https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/repository.json
 ```
 
 Then install **KiCad Diff 2**. A **KiCad Diff (kidiff)** toolbar button appears in the PCB
@@ -47,10 +47,11 @@ Schematic Editor plugin support without changing the core.
 ### PCM schema compatibility
 
 The package uses the new KiCad 10+ PCM **v2** metadata schema. However it uses the `plugin` type,
-which remains compatible with KiCad 7+. KiCad's PCM repository automatically downgrades the
-schema when serving to older versions of KiCad. Until this plugin is published there, it will
-have to be manually installed in KiCad 7, 8 and 9. See
-[Development Plugin Install](README.md#development-plugin-install) for one method.
+and remains compatible with KiCad 7+ (which ignores the `schema_version` and validates the fields
+it needs).
+
+KiCad's PCM repository automatically downgrades the schema when serving to older versions of
+KiCad. But even without the downgrade, KiCad 7, 8 and 9 will accept the plugin descriptor.
 
 ## Using the plugin
 
@@ -140,14 +141,16 @@ Package metadata uses the PCM v2 schema:
 The packaged `metadata.json` contains the version from `kidiff/__init__.py` and deliberately
 omits download fields. Repository metadata is published in the committed `docs/pcm/` tree:
 
-- `docs/pcm/packages.json` — the PCM repository package list.
+- `docs/pcm/repository.json` — the PCM repository descriptor, including the URL, SHA-256 and
+  update timestamp of `packages.json`.
+- `docs/pcm/packages.json` — the PCM repository package list referenced by `repository.json`.
 - `docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json` — per-package metadata.
 
 These record the real `download_url`, `download_sha256`, `download_size` and `install_size` for
-the release asset. The stable repository URL is:
+the release asset. The stable repository URL (the one to add in KiCad) is:
 
 ```text
-https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json
+https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/repository.json
 ```
 
 Each release builds the package for the version in `kidiff/__init__.py`, attaches the ZIP to the

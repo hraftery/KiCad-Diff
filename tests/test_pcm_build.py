@@ -4,6 +4,7 @@ Covers the staged package tree, clean exclusions, embedded and repository
 metadata, ZIP layout/hash/sizes and the command-line entry point.
 """
 
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -17,10 +18,26 @@ import zipfile
 
 import pytest
 
+from pcm_schema import SCHEMAS, SchemaError, validate
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUILD_SCRIPT = REPO_ROOT / "kicad" / "pcm" / "build_pcm.py"
 IDENTIFIER = "com.github.hraftery.KiCad-Diff2"
+DEFAULT_PACKAGES_URL = (
+    "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
+    "docs/pcm/packages.json"
+)
+DEFAULT_REPOSITORY_URL = (
+    "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
+    "docs/pcm/repository.json"
+)
+
+
+def _assert_v1_and_v2_compatible(repository, packages):
+    for schema_name in sorted(SCHEMAS):
+        validate(repository, schema_name, "Repository")
+        validate(packages, schema_name, "PackageArray")
 
 
 def _load_builder():
@@ -166,11 +183,18 @@ def test_repository_metadata_has_valid_hash_url_and_sizes(tmp_path):
     assert result["install_size"] == actual_install_size
 
     packages_path = output_dir / "packages.json"
+    repository_path = output_dir / "repository.json"
     metadata_path = output_dir / IDENTIFIER / "metadata.json"
     assert result["packages_path"] == packages_path
+    assert result["repository_path"] == repository_path
     assert result["repository_metadata_path"] == metadata_path
 
     packages_data = json.loads(packages_path.read_text(encoding="utf-8"))
+    repository_data = json.loads(repository_path.read_text(encoding="utf-8"))
+    assert repository_data["packages"]["sha256"] == hashlib.sha256(
+        packages_path.read_bytes()
+    ).hexdigest()
+    assert repository_data["packages"]["url"] == DEFAULT_PACKAGES_URL
     assert len(packages_data["packages"]) == 1
     package_from_list = packages_data["packages"][0]
     package_from_file = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -193,6 +217,93 @@ def test_repository_metadata_has_valid_hash_url_and_sizes(tmp_path):
             version=version, name=zip_path.name
         )
     )
+
+
+def test_repository_descriptor_is_compatible_with_kicad_7_through_10(tmp_path):
+    output_dir = tmp_path / "build"
+    update_time = datetime.datetime(
+        2026, 12, 30, 11, 1, 55, tzinfo=datetime.timezone.utc
+    )
+    result = builder.build_package(
+        repo_root=REPO_ROOT,
+        output_dir=output_dir,
+        packages_url="https://example.com/docs/pcm/packages.json",
+        update_time=update_time,
+    )
+
+    repository_path = output_dir / "repository.json"
+    packages_path = output_dir / "packages.json"
+    assert result["repository_path"] == repository_path
+    repository_data = json.loads(repository_path.read_text(encoding="utf-8"))
+    packages_data = json.loads(packages_path.read_text(encoding="utf-8"))
+
+    assert repository_data == result["repository_descriptor"]
+    assert repository_data["$schema"] == (
+        "https://go.kicad.org/pcm/schemas/v2#/definitions/Repository"
+    )
+    assert repository_data["schema_version"] == 2
+    assert repository_data["name"] == "KiCad-Diff"
+    assert repository_data["maintainer"] == packages_data["packages"][0]["maintainer"]
+    assert repository_data["packages"] == {
+        "url": "https://example.com/docs/pcm/packages.json",
+        "sha256": hashlib.sha256(packages_path.read_bytes()).hexdigest(),
+        "update_timestamp": 1798628515,
+        "update_time_utc": "2026-12-30 11:01:55",
+    }
+    assert packages_data["packages"][0]["type"] == "plugin"
+    assert packages_data["packages"][0]["license"] == "MIT"
+
+    _assert_v1_and_v2_compatible(repository_data, packages_data)
+
+
+def test_pcm_schema_validation_rejects_broken_metadata(tmp_path):
+    result = builder.build_package(repo_root=REPO_ROOT, output_dir=tmp_path / "build")
+    repository_data = json.loads(result["repository_path"].read_text(encoding="utf-8"))
+    packages_data = json.loads(result["packages_path"].read_text(encoding="utf-8"))
+    _assert_v1_and_v2_compatible(repository_data, packages_data)
+
+    # The original broken README URL served packages.json as the repository
+    # descriptor; every KiCad release rejects that shape.
+    for schema_name in sorted(SCHEMAS):
+        with pytest.raises(SchemaError, match="required property 'name'"):
+            validate(packages_data, schema_name, "Repository")
+
+    broken_repository = json.loads(json.dumps(repository_data))
+    del broken_repository["name"]
+    with pytest.raises(SchemaError, match="required property 'name'"):
+        validate(broken_repository, "v2", "Repository")
+
+    broken_packages = json.loads(json.dumps(packages_data))
+    broken_packages["packages"][0]["versions"][0]["kicad_version"] = "banana"
+    with pytest.raises(SchemaError, match="kicad_version"):
+        validate(broken_packages, "v1-legacy", "PackageArray")
+    with pytest.raises(SchemaError, match="kicad_version"):
+        validate(broken_packages, "v2", "PackageArray")
+
+    wrong_type = json.loads(json.dumps(packages_data))
+    wrong_type["packages"][0]["type"] = "fab"
+    with pytest.raises(SchemaError, match="type"):
+        validate(wrong_type, "v1-legacy", "PackageArray")
+
+
+def test_committed_pcm_metadata_and_plugin_instructions_are_consistent():
+    repository_dir = REPO_ROOT / "docs" / "pcm"
+    repository_path = repository_dir / "repository.json"
+    packages_path = repository_dir / "packages.json"
+    repository = json.loads(repository_path.read_text(encoding="utf-8"))
+    packages = json.loads(packages_path.read_text(encoding="utf-8"))
+
+    assert repository["schema_version"] == 2
+    assert repository["packages"]["url"] == DEFAULT_PACKAGES_URL
+    assert repository["packages"]["sha256"] == hashlib.sha256(
+        packages_path.read_bytes()
+    ).hexdigest()
+    _assert_v1_and_v2_compatible(repository, packages)
+
+    for relative in ("README.md", "docs/plugin.md"):
+        instructions = (REPO_ROOT / relative).read_text(encoding="utf-8")
+        assert DEFAULT_REPOSITORY_URL in instructions
+        assert DEFAULT_PACKAGES_URL not in instructions
 
 
 def test_rebuild_is_deterministic_and_removes_stale_staged_files(tmp_path):
@@ -306,6 +417,8 @@ def test_cli_entry_point_builds_requested_output_dir(tmp_path):
             str(output_dir),
             "--download-url",
             "https://example.com/kidiff.zip",
+            "--packages-url",
+            "https://example.com/packages.json",
         ],
         capture_output=True,
         text=True,
@@ -320,3 +433,7 @@ def test_cli_entry_point_builds_requested_output_dir(tmp_path):
     )
     assert repo_meta["versions"][0]["download_url"] == "https://example.com/kidiff.zip"
     assert repo_meta["versions"][0]["version"] == version
+    repository = json.loads(
+        (output_dir / "repository.json").read_text(encoding="utf-8")
+    )
+    assert repository["packages"]["url"] == "https://example.com/packages.json"

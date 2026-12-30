@@ -10,6 +10,7 @@ set -euo pipefail
 #  2. copies the latest check badges into docs/badges/                                #
 #  3. updates kidiff/__init__.py and RELEASE_NOTES.md                                 #
 #  4. builds the release PCM zip and stages repository metadata in docs/pcm/          #
+#     (repository.json, packages.json and per-package metadata.json)                  #
 #  5. commits, tags and pushes the release commit                                     #
 #  6. creates a GitHub release with the PCM zip attached                              #
 # The result is a new commit with the version, badge, PCM metadata and release-note   #

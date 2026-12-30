@@ -4,9 +4,9 @@
 The release script calls this after updating ``kidiff/__init__.py``, so the
 archive version always comes from that file (via the PCM builder). The archive
 is built under ``build/`` (gitignored) and the repository metadata files
-(``packages.json`` and ``<identifier>/metadata.json``) are copied into
-``docs/pcm/`` so they are committed with the release and served from a stable
-raw GitHub URL.
+(``repository.json``, ``packages.json`` and ``<identifier>/metadata.json``) are
+copied into ``docs/pcm/`` so they are committed with the release and served
+from a stable raw GitHub URL.
 
 Usage:
   stage_release_pcm.py [--output-dir DIR] [--repository-dir DIR]
@@ -43,6 +43,7 @@ def stage_release_pcm(
     output_dir=None,
     repository_dir=None,
     download_url=None,
+    packages_url=None,
 ):
     """Build the release PCM archive and publish its repository metadata.
 
@@ -56,6 +57,7 @@ def stage_release_pcm(
         repo_root=repo_root,
         output_dir=output_dir,
         download_url=download_url,
+        packages_url=packages_url,
     )
 
     if repository_dir is None:
@@ -76,6 +78,8 @@ def stage_release_pcm(
 
     packages_path = repository_dir / "packages.json"
     shutil.copy2(str(result["packages_path"]), str(packages_path))
+    repository_path = repository_dir / "repository.json"
+    shutil.copy2(str(result["repository_path"]), str(repository_path))
     repository_metadata_path = identifier_dir / "metadata.json"
     shutil.copy2(
         str(result["repository_metadata_path"]), str(repository_metadata_path)
@@ -84,6 +88,7 @@ def stage_release_pcm(
     staged = dict(result)
     staged["repository_dir"] = repository_dir
     staged["published_packages_path"] = packages_path
+    staged["published_repository_path"] = repository_path
     staged["published_metadata_path"] = repository_metadata_path
     return staged
 
@@ -111,6 +116,14 @@ def parse_args(argv=None):
         ),
     )
     parser.add_argument(
+        "--packages-url",
+        default=None,
+        help=(
+            "URL recorded in repository.json for packages.json (default: the "
+            "GitHub raw URL for docs/pcm/packages.json)"
+        ),
+    )
+    parser.add_argument(
         "--print-zip-path",
         action="store_true",
         help="Print only the absolute path of the built ZIP archive",
@@ -126,6 +139,7 @@ def main(argv=None):
             output_dir=args.output_dir,
             repository_dir=args.repository_dir,
             download_url=args.download_url,
+            packages_url=args.packages_url,
         )
     except Exception as error:
         print("PCM release staging failed: {}".format(error), file=sys.stderr)
@@ -141,6 +155,7 @@ def main(argv=None):
     print("SHA-256:                {}".format(result["download_sha256"]))
     print("Download size (bytes):  {}".format(result["download_size"]))
     print("Install size (bytes):   {}".format(result["install_size"]))
+    print("Repository descriptor:  {}".format(result["published_repository_path"]))
     print("Repository packages:    {}".format(result["published_packages_path"]))
     print("Repository metadata:    {}".format(result["published_metadata_path"]))
     return 0

@@ -38,10 +38,11 @@ See [Installing dependencies](#installing-dependencies) for further details.
 ### KiCad plugin
 
 The easiest way to use KiCad-Diff is via the KiCad plugin. In KiCad open the
-**Plugin and Content Manager** and add the KiCad-Diff 2 package repository URL:
+**Plugin and Content Manager**, click "Manage..." and add the KiCad-Diff 2 package
+repository URL:
 
 ```text
-https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json
+https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/repository.json
 ```
 
 Then install **KiCad Diff 2**.
@@ -52,7 +53,9 @@ KiCad-Diff sees the latest copy.
 
 See [plugin.md](docs/plugin.md) for more details on the plugin.
 
-### From the command line
+### Command line
+
+The more flexible way to use KiCad-Diff is from the command line:
 
 1. Clone or download the [KiCad-Diff repository](https://github.com/hraftery/KiCad-Diff).
 1. Add the `bin` folder to your PATH so the `kidiff` and `plot_kicad_pcb` wrappers will be
@@ -373,7 +376,7 @@ check workflow run succeeded (asking before continuing if not). It:
 1. updates `__version__` in `kidiff/__init__.py`
 1. prepends the release notes to `RELEASE_NOTES.md`
 1. builds the PCM zip file for that version
-1. stages its repository metadata in `docs/pcm/`
+1. stages the PCM repository descriptor and metadata in `docs/pcm/`
 1. commits the changes with the release notes in the commit message
 1. creates an annotated `vX.Y.Z` tag
 1. pushes the tagged commit
