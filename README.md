@@ -6,14 +6,18 @@
 | --- | :---: |
 | [![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/release.json)](https://github.com/hraftery/KiCad-Diff/tags) | [![KiCad 7 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-git.json)][workflow-badge] [![KiCad 8 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-git.json)][workflow-badge] [![KiCad 9 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-git.json)][workflow-badge] [![KiCad 10 git](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-git.json)][workflow-badge] <br/> [![KiCad 7 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-svn.json)][workflow-badge] [![KiCad 8 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-svn.json)][workflow-badge] [![KiCad 9 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-svn.json)][workflow-badge] [![KiCad 10 svn](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-svn.json)][workflow-badge] <br/> [![KiCad 7 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-7-fossil.json)][workflow-badge] [![KiCad 8 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-8-fossil.json)][workflow-badge] [![KiCad 9 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-9-fossil.json)][workflow-badge] [![KiCad 10 fossil](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/badges/kicad-10-fossil.json)][workflow-badge] |
 
-Visually compare revisions of KiCad schematic and board files.
+Visually compare revisions of KiCad schematic and PCB files.
 
-The sheets of a schematic and the layers of a board in a KiCad project are both exported to SVG,
-and the output is presented as a gallery of images on a web page. Clicking on a tile presents a
-visual diff that can be zoomed and panned, with differences highlighted using colour.
+<p align="center">
+  <img src="docs/triptych-crop.png" width="600" alt="Hero shot">
+</p>
 
-The revisions are also analysed for meaningful differences, both graphical and otherwise. Those
-characterstics are presented in tables showing their values side-by-side.
+KiCad-Diff exports the sheets of a schematic and the layers of a board to SVG, presenting the
+differences between two revisions as a gallery of images on a web page. Clicking on a tile shows
+a visual diff that can be zoomed and panned, highlighting differences with colour.
+
+The revisions are also analysed for non-graphical differences. Those characterstics are presented
+in tables showing their values side-by-side for easy comparison.
 
 Files and characteristics that are the same are clearly indicated, and the visual diff can be
 zoomed to include only the section that is different. This makes subtle differences easy to spot.
@@ -23,13 +27,14 @@ zoomed to include only the section that is different. This makes subtle differen
 This project is a overhaul of the genre-defining [KiCad-Diff](https://github.com/Gasman2014/KiCad-Diff)
 project. The concept, architecture, underlying diff method and style are all due to the original.
 This overhaul introduces test, agent, version and CI architecture, establishes support for modern
-KiCad, and replaces the plugin to be compatible with KiCad's V2 schema. It also introduces dozens
-of features and bug fixes, reframes the fundamental target to be the KiCad project instead of the
-board, and focuses on guiding the user towards differences, rather than presenting them for the
-user to find.
+KiCad, and replaces the plugin to be compatible with KiCad's V2 schema. The CI process runs tests
+on this project that use a private repo of KiCad project test fixtures, and it publishes plugin
+release artefacts attached to this project. The overhaul also introduces dozens of features and
+bug fixes, reframes the fundamental target to be the KiCad project instead of the board, and
+focuses on guiding the user towards differences, rather than presenting them for the user to find.
 
-This is approaching a [Ship of Theseus](https://en.wikipedia.org/wiki/Ship_of_Theseus) scale
-project, hence the use of the "2" moniker to provide a clear distinction.
+This is approaching [Ship of Theseus](https://en.wikipedia.org/wiki/Ship_of_Theseus) scale
+changes, hence the use of the "2" moniker to provide a clear distinction.
 
 ### Roadmap
 
