@@ -7,6 +7,8 @@ import subprocess
 import sys
 import zipfile
 
+import pytest
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO_ROOT, "release", "ci", "run_release_tests.py")
 PUBLISH_BADGES = os.path.join(REPO_ROOT, "release", "ci", "publish_badges.sh")
@@ -168,6 +170,8 @@ def git_bare(bare, *args):
     ).stdout
 
 
+# Drives publish_badges.sh against a real bare git remote: --slow only.
+@pytest.mark.slow
 def test_publish_badges_creates_and_updates_branch(tmp_path):
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
@@ -210,6 +214,7 @@ def test_publish_badges_creates_and_updates_branch(tmp_path):
     ) == ["kicad-7.json", "kicad-9.json"]
 
 
+@pytest.mark.slow
 def test_publish_badges_dir_publishes_all_badges(tmp_path):
     bare = tmp_path / "remote.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
@@ -401,6 +406,9 @@ def run_release(repo, input_text="y\npatch\nTest notes\n\n"):
     )
 
 
+# Each release.sh test copies the whole source tree into a scratch git repo
+# and drives the full release flow (bump, PCM build, tag, push): --slow only.
+@pytest.mark.slow
 def test_release_copies_badges_and_writes_version_badge(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {
         "kicad-7.json": {
@@ -507,6 +515,7 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     assert raw["message"] == "2/3 passed"
 
 
+@pytest.mark.slow
 def test_release_checks_workflow_before_release_notes(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {})
     result = run_release(repo, input_text="n\n")
@@ -518,6 +527,7 @@ def test_release_checks_workflow_before_release_notes(tmp_path):
     assert git_bare(bare, "tag").split() == []
 
 
+@pytest.mark.slow
 def test_release_without_badges_branch_still_releases(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {})
     result = run_release(repo)
@@ -532,6 +542,7 @@ def test_release_without_badges_branch_still_releases(tmp_path):
     ]
 
 
+@pytest.mark.slow
 def test_release_fails_if_github_release_cannot_be_created(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {})
     env = release_test_env(repo)
@@ -551,6 +562,7 @@ def test_release_fails_if_github_release_cannot_be_created(tmp_path):
     assert git_bare(bare, "tag").split() == ["v0.0.1"]
 
 
+@pytest.mark.slow
 def test_release_without_gh_prompts_and_prints_manual_commands(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {})
     env = release_test_env(repo, gh_available=False)
@@ -585,6 +597,7 @@ def test_release_without_gh_prompts_and_prints_manual_commands(tmp_path):
     ]
 
 
+@pytest.mark.slow
 def test_release_without_gh_can_abort(tmp_path):
     repo, bare = prepare_release_repo(tmp_path, {})
     env = release_test_env(repo, gh_available=False)

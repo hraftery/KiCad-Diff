@@ -30,7 +30,7 @@ def pytest_addoption(parser):
         "--slow",
         action="store_true",
         default=False,
-        help="also run tests marked slow (end-to-end system tests)",
+        help="also run tests marked slow (end-to-end system and release-pipeline tests)",
     )
 
 
