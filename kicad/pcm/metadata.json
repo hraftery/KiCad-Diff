@@ -1,8 +1,8 @@
 {
     "$schema": "https://go.kicad.org/pcm/schemas/v2",
-    "name": "KiCad Diff 2",
-    "description": "Visual diff of KiCad PCB layouts and schematic sheets across version control revisions.",
-    "description_full": "KiCad Diff 2 compares two revisions of a KiCad project. A gallery of visual diffs highlights changed items, and tables show the non-visual differences.\n\nThe plugin appears as a toolbar button in the PCB Editor, which launches a diff of the project's schematic sheets and board layers. Git, Subversion and Fossil are supported as source control management tools.",
+    "name": "KiCad-Diff 2",
+    "description": "Visual diff of KiCad boards and schematics between revisions.",
+    "description_full": "KiCad-Diff 2 compares two revisions of a KiCad project. It shows a gallery of visual diffs highlighting changes, plus tables to show the non-visual differences.\n\nThe plugin installs a toolbar button in the PCB Editor which launches a diff of the project's schematic sheets and board layers. Git, Subversion and Fossil revision control tools are supported.",
     "identifier": "com.github.hraftery.KiCad-Diff2",
     "type": "plugin",
     "author": {
