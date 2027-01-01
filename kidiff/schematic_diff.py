@@ -27,7 +27,15 @@ SCHEMATIC_DIFF_TABS = [
     ("Junctions", ("Position",)),
     ("No Connects", ("Position",)),
     ("Sheets", ("Name", "Position", "Size")),
+    ("Title Block", ("Field", "Value")),
 ]
+
+TITLE_BLOCK_FIELDS = (
+    ("title", "Title"),
+    ("date", "Date"),
+    ("rev", "Revision"),
+    ("company", "Company"),
+)
 
 # Placed primitives at the top level of a .kicad_sch file. lib_symbols is
 # deliberately not here: its (symbol ...) entries are library definitions,
@@ -339,12 +347,54 @@ def _schematic_root(sch_path):
     return root[0] if root else []
 
 
+def _title_block_items(sheet):
+    """Return Title Block tab items for a sheet's title block and paper.
+
+    Each field is a (label, value) row with no position: the title block is
+    part of the drawing sheet, which kicad-cli draws rather than coordinates
+    stored in the .kicad_sch file. Empty fields are skipped like empty board
+    page-layout rows.
+    """
+
+    values = []
+    title_block = sexpr.child(sheet, "title_block")
+
+    if title_block is not None:
+        for field, label in TITLE_BLOCK_FIELDS:
+            node = sexpr.child(title_block, field)
+            if node is not None:
+                values.append((label, sexpr.atom(node, 0)))
+
+        for child in title_block[1:]:
+            if not (isinstance(child, list) and child and child[0] == "comment"):
+                continue
+
+            index = sexpr.atom(child, 0)
+            label = "Comment {}".format(index) if index else "Comment"
+            values.append((label, sexpr.atom(child, 1)))
+
+    paper = sexpr.child(sheet, "paper")
+    if paper is not None:
+        values.append(("Paper", " ".join(sexpr.atoms(paper))))
+
+    items = []
+    for label, value in values:
+        if not value:
+            continue
+
+        fields = (label, value)
+        items.append(("Title Block", [], fields, fields, []))
+
+    return items
+
+
 def parse_schematic_items(sch_path):
     """Return schematic items for a .kicad_sch file.
 
     items is a list of (tab, layers, fields, key, positions) tuples in the same
     shape parse_board_items() returns (the layer list is empty for schematics),
-    for every placed primitive that can appear in a schematic diff table.
+    for every placed primitive that can appear in a schematic diff table, plus
+    the per-sheet title block fields.
     ``positions`` is a list of (x, y) tuples used by the diff bbox.
     Only direct children of the sheet are collected, so the lib_symbols
     definitions and the sheet_instances metadata are skipped.
@@ -359,6 +409,8 @@ def parse_schematic_items(sch_path):
             if found is not None:
                 tab, fields, key, positions = found
                 items.append((tab, [], fields, key, positions))
+
+    items.extend(_title_block_items(sheet))
 
     return items
 

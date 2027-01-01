@@ -438,6 +438,78 @@ def test_fixture_sheets_show_their_own_changes():
     assert any("125 100" in row for row in wire_rows), wire_rows
 
 
+TITLE_BLOCK_SHEET_V1 = """(kicad_sch
+(version 20231120)
+(paper "A4")
+(title_block
+(title "Sensor POD")
+(date "2026-11-19")
+(rev "A")
+(company "Praan")
+(comment 1 "Praan, Inc")
+(comment 2 "Heath Raftery")
+)
+(lib_symbols)
+(embedded_fonts no)
+)
+"""
+
+
+def test_title_block_tab_shows_changed_sheet_fields(tmp_path):
+    """Each sheet's title block is diffed in the triptych table."""
+
+    v1 = tmp_path / "title_v1.kicad_sch"
+    v2 = tmp_path / "title_v2.kicad_sch"
+    v1.write_text(TITLE_BLOCK_SHEET_V1)
+    v2.write_text(
+        TITLE_BLOCK_SHEET_V1
+        .replace('(date "2026-11-19")', '(date "2026-11-22")')
+        .replace('(rev "A")', '(rev "B")')
+    )
+
+    html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+    tabs = tab_sections(html)
+    rows = data_rows(tabs["Title Block"])
+
+    assert any("<td>Date</td>" in row and "2026-11-19" in row for row in rows), rows
+    assert any("<td>Date</td>" in row and "2026-11-22" in row for row in rows), rows
+    assert any("<td>Revision</td>" in row and "<td>A</td>" in row for row in rows), rows
+    assert any("<td>Revision</td>" in row and "<td>B</td>" in row for row in rows), rows
+    # Unchanged fields stay out of the diff table.
+    assert not any("<td>Title</td>" in row for row in rows), rows
+    assert not any("<td>Company</td>" in row for row in rows), rows
+    assert not any("<td>Paper</td>" in row for row in rows), rows
+
+    # The title block is drawn on the sheet without stored coordinates.
+    assert bbox is None
+
+
+def test_title_block_fields_are_compared_per_sheet(tmp_path):
+    """A field present in only one revision appears on its side of the table."""
+
+    v1 = tmp_path / "side_v1.kicad_sch"
+    v2 = tmp_path / "side_v2.kicad_sch"
+    v1.write_text(TITLE_BLOCK_SHEET_V1)
+    v2.write_text(
+        TITLE_BLOCK_SHEET_V1
+        .replace('(comment 2 "Heath Raftery")', '(comment 2 "Someone Else")')
+        .replace('(company "Praan")\n', "")
+    )
+
+    html, _bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+    rows = data_rows(tab_sections(html)["Title Block"])
+
+    assert any("<td>Company</td>" in row and "<td>Praan</td>" in row for row in rows), rows
+    assert any("<td>Comment 2</td>" in row and "Heath Raftery" in row for row in rows), rows
+    assert any("<td>Comment 2</td>" in row and "Someone Else" in row for row in rows), rows
+
+
 def test_tab_headers_have_no_timestamp_column():
     """The Timestamp column was noise that broke two-column alignment with fields."""
 

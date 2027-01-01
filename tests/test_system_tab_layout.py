@@ -1,7 +1,7 @@
 """System test for the diff-table tab layout on triptych pages.
 
 The tabs are a CSS-only radio group. When the tab strip is wider than the
-page (which the twelve schematic tabs, especially with " (=)" labels,
+page (which the thirteen schematic tabs, especially with " (=)" labels,
 readily are), it must wrap onto further rows and the table panel must sit
 below the whole strip, never overlapping it. The geometry is measured in a
 real browser at a wide and a narrow viewport. Skipped without KiCad or
@@ -87,7 +87,7 @@ def test_tabs_wrap_above_the_panel(git_repo, browser_page, tmp_path):
 
     with helpers.run_kidiff(repo, os.path.dirname(board_relpath), rev1, rev2, str(output_dir), port, KICAD_CLI) as url:
         base = url.rsplit("/web/index.html", 1)[0]
-        # The top-sheet schematic page has the twelve schematic tabs.
+        # The top-sheet schematic page has the thirteen schematic tabs.
         page_url = base + "/web/triptych/board.html"
 
         # Wide viewport: the tab strip fits in a single row.
@@ -96,7 +96,7 @@ def test_tabs_wrap_above_the_panel(git_repo, browser_page, tmp_path):
         browser_page.wait_for_load_state("load")
         wide = tab_geometry(browser_page)
 
-        assert len(wide["tabs"]) == 12, len(wide["tabs"])
+        assert len(wide["tabs"]) == 13, len(wide["tabs"])
         tops = {round(tab["top"], 1) for tab in wide["tabs"]}
         assert len(tops) == 1, tops
         assert wide["panel"]["top"] >= max(t["bottom"] for t in wide["tabs"]) - 1
