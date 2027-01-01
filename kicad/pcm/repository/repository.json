@@ -3,9 +3,9 @@
     "name": "KiCad-Diff",
     "packages": {
         "url": "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/kicad/pcm/repository/packages.json",
-        "sha256": "c3117b80b4bdb0128cdc78abc9684c8165c0e8d4f1fc31a3a3459ce1e3f1df22",
-        "update_timestamp": 1798632384,
-        "update_time_utc": "2026-12-30 12:06:24"
+        "sha256": "d243117552f5f7780d1b0afb03e094911742f6bc5071f909a67be867ece4b80e",
+        "update_timestamp": 1798800043,
+        "update_time_utc": "2027-01-01 10:40:43"
     },
     "schema_version": 2,
     "maintainer": {

@@ -4,8 +4,8 @@
         {
             "$schema": "https://go.kicad.org/pcm/schemas/v2",
             "name": "KiCad Diff 2",
-            "description": "Visual diff of KiCad PCB layouts and schematic sheets across Git, Subversion or Fossil revisions.",
-            "description_full": "KiCad Diff 2 compares two revisions of a KiCad project held in Git, Subversion or Fossil. A gallery of visual diffs highlights changed items using colour, and tables show the non-visual differences in board layers, schematic sheets and project configuration.\n\nIn KiCad 7-10 the toolbar button appears in the PCB Editor and launches a project-scoped diff covering the board layers and every schematic sheet. The standalone CLI also accepts a project directory or .kicad_pro file, or just a .kicad_pcb (board only) or .kicad_sch (schematic only).",
+            "description": "Visual diff of KiCad PCB layouts and schematic sheets across version control revisions.",
+            "description_full": "KiCad Diff 2 compares two revisions of a KiCad project. A gallery of visual diffs highlights changed items, and tables show the non-visual differences.\n\nThe plugin appears as a toolbar button in the PCB Editor, which launches a diff of the project's schematic sheets and board layers. Git, Subversion and Fossil are supported as source control management tools.",
             "identifier": "com.github.hraftery.KiCad-Diff2",
             "type": "plugin",
             "author": {
@@ -34,7 +34,7 @@
             ],
             "versions": [
                 {
-                    "version": "1.0.2",
+                    "version": "1.0.3",
                     "status": "development",
                     "kicad_version": "7.0",
                     "kicad_version_max": "10.0",
@@ -43,10 +43,10 @@
                         "macos",
                         "linux"
                     ],
-                    "download_url": "https://github.com/hraftery/KiCad-Diff/releases/download/v1.0.2/com.github.hraftery.KiCad-Diff2_v1.0.2.zip",
-                    "download_sha256": "07a98020787ba1cb9d11c4e9895d5d42fd1ae3b907931b53f7b6c68a9ac99715",
-                    "download_size": 110940,
-                    "install_size": 377269
+                    "download_url": "https://github.com/hraftery/KiCad-Diff/releases/download/v1.0.3/com.github.hraftery.KiCad-Diff2_v1.0.3.zip",
+                    "download_sha256": "bc23b3aa37b86b0f22ede0a6c320e2634088e9841d8b861fb70657ce6e8770ad",
+                    "download_size": 110863,
+                    "install_size": 377076
                 }
             ]
         }
