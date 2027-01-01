@@ -159,12 +159,6 @@ def parse_args(argv=None):
             )
         ),
     )
-    parser.add_argument(
-        "--version",
-        dest="version",
-        default=None,
-        help="Package version override passed to the PCM stager (default: kidiff/__init__.py).",
-    )
     return parser.parse_args(argv)
 
 
@@ -186,7 +180,7 @@ def main(argv=None):
         return 1
 
     try:
-        staged = pcm_builder.stage_package(REPO_ROOT, version=args.version)
+        staged = pcm_builder.stage_package(REPO_ROOT)
         plugins_source = Path(staged["staging_dir"]) / "plugins"
 
         env = os.environ

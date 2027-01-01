@@ -7,7 +7,7 @@ without repository-only download fields, creates a versioned ZIP archive, and
 writes the repository metadata files: ``packages.json`` with the archive's
 download URL, SHA-256, download size and install size, and ``repository.json``,
 the descriptor KiCad's PCM fetches from the repository URL that points at
-``packages.json``.
+``packages.json``.  The package version is read from ``kidiff/__init__.py``.
 
 Usage:
     python3 kicad/pcm/build_pcm.py
@@ -20,7 +20,6 @@ import copy
 import datetime
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -32,7 +31,7 @@ SCHEMA_V2 = "https://go.kicad.org/pcm/schemas/v2"
 SCHEMA_V2_REPOSITORY = SCHEMA_V2 + "#/definitions/Repository"
 PACKAGE_IDENTIFIER = "com.github.hraftery.KiCad-Diff2"
 GITHUB_REPO = "hraftery/KiCad-Diff"
-REPOSITORY_NAME = "KiCad-Diff"
+REPOSITORY_NAME = "KiCad-Diff 2"
 DEFAULT_PACKAGES_URL = (
     "https://raw.githubusercontent.com/{}/master/kicad/pcm/repository/packages.json".format(
         GITHUB_REPO
@@ -40,7 +39,6 @@ DEFAULT_PACKAGES_URL = (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OUTPUT_DIR = REPO_ROOT / "build"
 PACKAGE_STAGING_NAME = "pcm"
 VERSION_FILE = Path("kidiff") / "__init__.py"
 PLUGIN_SOURCE_DIR = Path("kicad") / "plugin"
@@ -73,7 +71,9 @@ REPOSITORY_ONLY_VERSION_KEYS = (
     "install_size",
 )
 
-EXCLUDED_DIR_NAMES = frozenset((
+# fnmatch patterns for entries never staged into the package tree: caches,
+# VCS metadata, editor droppings, bytecode and swap files.
+EXCLUDED_COPY_PATTERNS = (
     "__pycache__",
     ".pytest_cache",
     ".mypy_cache",
@@ -82,16 +82,12 @@ EXCLUDED_DIR_NAMES = frozenset((
     ".kidiff",
     ".tox",
     "node_modules",
-))
-EXCLUDED_FILE_NAMES = frozenset((
     ".DS_Store",
     "Thumbs.db",
-))
-EXCLUDED_FILE_SUFFIXES = (
-    ".pyc",
-    ".pyo",
-    ".tmp",
-    ".swp",
+    "*.pyc",
+    "*.pyo",
+    "*.tmp",
+    "*.swp",
 )
 
 _VERSION_PATTERN = re.compile(
@@ -145,15 +141,6 @@ def load_metadata_template(repo_root=REPO_ROOT):
     return data
 
 
-def _strip_repository_only_fields(version_entry):
-    stripped = {}
-    for key, value in version_entry.items():
-        if key in REPOSITORY_ONLY_VERSION_KEYS or key.startswith("download_"):
-            continue
-        stripped[key] = copy.deepcopy(value)
-    return stripped
-
-
 def build_embedded_metadata(template, version):
     """Return archive-embedded metadata with one version entry and no download fields."""
 
@@ -161,7 +148,11 @@ def build_embedded_metadata(template, version):
     metadata["$schema"] = SCHEMA_V2
     metadata["identifier"] = PACKAGE_IDENTIFIER
 
-    version_entry = _strip_repository_only_fields(metadata["versions"][0])
+    version_entry = {
+        key: value
+        for key, value in metadata["versions"][0].items()
+        if key not in REPOSITORY_ONLY_VERSION_KEYS and not key.startswith("download_")
+    }
     version_entry["version"] = version
     metadata["versions"] = [version_entry]
 
@@ -224,16 +215,6 @@ def build_repository_descriptor(
     return descriptor
 
 
-def _should_exclude_dir(name):
-    return name in EXCLUDED_DIR_NAMES
-
-
-def _should_exclude_file(name):
-    if name in EXCLUDED_FILE_NAMES:
-        return True
-    return any(name.endswith(suffix) for suffix in EXCLUDED_FILE_SUFFIXES)
-
-
 def _copy_tree(source_dir, destination_dir):
     """Copy a directory tree excluding caches, bytecode and generated output."""
 
@@ -242,21 +223,14 @@ def _copy_tree(source_dir, destination_dir):
     if not source_dir.is_dir():
         raise BuildError("Source directory does not exist: {}".format(source_dir))
 
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    for current_root, dir_names, file_names in os.walk(str(source_dir)):
-        dir_names[:] = sorted(name for name in dir_names if not _should_exclude_dir(name))
-        current_path = Path(current_root)
-        relative = current_path.relative_to(source_dir)
-        target_dir = destination_dir / relative
-        target_dir.mkdir(parents=True, exist_ok=True)
-
-        for file_name in sorted(file_names):
-            if _should_exclude_file(file_name):
-                continue
-            source_file = current_path / file_name
-            if not source_file.is_file():
-                continue
-            shutil.copy2(str(source_file), str(target_dir / file_name))
+    try:
+        shutil.copytree(
+            str(source_dir),
+            str(destination_dir),
+            ignore=shutil.ignore_patterns(*EXCLUDED_COPY_PATTERNS),
+        )
+    except OSError as error:
+        raise BuildError("Cannot copy {}: {}".format(source_dir, error))
 
 
 def png_dimensions(path):
@@ -275,18 +249,17 @@ def png_dimensions(path):
     return width, height
 
 
-def stage_package(repo_root=REPO_ROOT, staging_dir=None, version=None):
+def stage_package(repo_root=REPO_ROOT, staging_dir=None):
     """Build a clean staging tree and return details about it.
 
     The staged tree has ``metadata.json`` at its root, plugin sources under
     ``plugins/``, the bundled ``kidiff/`` package under ``plugins/kidiff/`` and
-    the 64x64 catalog icon at ``resources/icon.png``.
+    the 64x64 catalog icon at ``resources/icon.png``.  The package version is
+    read from ``kidiff/__init__.py``.
     """
 
     repo_root = Path(repo_root).resolve()
-    if version is None:
-        version = read_version(repo_root)
-    version = version[1:] if version.startswith("v") else version
+    version = read_version(repo_root)
 
     if staging_dir is None:
         staging_dir = repo_root / "build" / PACKAGE_STAGING_NAME
@@ -336,11 +309,9 @@ def stage_package(repo_root=REPO_ROOT, staging_dir=None, version=None):
             raise BuildError("Staged package is missing required file: {}".format(required))
 
     return {
-        "repo_root": repo_root,
         "staging_dir": staging_dir,
         "version": version,
         "metadata": metadata,
-        "metadata_path": metadata_path,
     }
 
 
@@ -378,8 +349,6 @@ def create_archive(staging_dir, zip_path):
             install_size += len(data)
 
     return {
-        "zip_path": zip_path,
-        "zip_name": zip_path.name,
         "download_sha256": sha256_file(zip_path),
         "download_size": zip_path.stat().st_size,
         "install_size": install_size,
@@ -390,7 +359,6 @@ def build_package(
     repo_root=REPO_ROOT,
     output_dir=None,
     download_url=None,
-    version=None,
     packages_url=None,
     update_time=None,
 ):
@@ -415,7 +383,6 @@ def build_package(
     staging = stage_package(
         repo_root=repo_root,
         staging_dir=output_dir / PACKAGE_STAGING_NAME,
-        version=version,
     )
     version = staging["version"]
     metadata = staging["metadata"]
@@ -469,7 +436,6 @@ def build_package(
         "version": version,
         "identifier": identifier,
         "staging_dir": staging["staging_dir"],
-        "metadata_path": staging["metadata_path"],
         "metadata": metadata,
         "zip_path": zip_path,
         "download_url": download_url,
@@ -500,11 +466,6 @@ def parse_args(argv=None):
         ),
     )
     parser.add_argument(
-        "--version",
-        default=None,
-        help="Override the package version (default: read from kidiff/__init__.py)",
-    )
-    parser.add_argument(
         "--packages-url",
         default=None,
         help=(
@@ -522,7 +483,6 @@ def main(argv=None):
             repo_root=REPO_ROOT,
             output_dir=args.output_dir,
             download_url=args.download_url,
-            version=args.version,
             packages_url=args.packages_url,
         )
     except BuildError as error:

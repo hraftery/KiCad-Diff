@@ -262,8 +262,8 @@ Schematic Editor plugin support.
 ### Local Testing
 
 ```bash
-pytest # (~3 s, no KiCad/Playwright required)
-pytest --slow # (~45 s, end to end tests, skipped if KiCad/Playwright can't be found)
+pytest # (~13 s, no KiCad/Playwright required)
+pytest --slow # (~60 s, end to end tests, skipped if KiCad/Playwright can't be found)
 ```
 
 ### Development Plugin Install

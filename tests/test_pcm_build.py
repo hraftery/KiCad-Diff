@@ -141,7 +141,7 @@ def test_build_package_stages_clean_tree_and_versioned_zip(tmp_path):
 
     assert embedded["$schema"] == "https://go.kicad.org/pcm/schemas/v2"
     assert embedded["identifier"] == IDENTIFIER
-    assert embedded["name"] == "KiCad Diff 2"
+    assert embedded["name"] == "KiCad-Diff 2"
     assert embedded["type"] == "plugin"
     assert embedded["license"] == "MIT"
     assert embedded["author"]["name"]
@@ -239,7 +239,7 @@ def test_repository_descriptor_is_compatible_with_kicad_7_through_10(tmp_path):
         "https://go.kicad.org/pcm/schemas/v2#/definitions/Repository"
     )
     assert repository_data["schema_version"] == 2
-    assert repository_data["name"] == "KiCad-Diff"
+    assert repository_data["name"] == "KiCad-Diff 2"
     assert repository_data["maintainer"] == packages_data["packages"][0]["maintainer"]
     assert repository_data["packages"] == {
         "url": "https://example.com/kicad/pcm/repository/packages.json",
