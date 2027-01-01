@@ -173,6 +173,13 @@ def test_is_working_copy_accepts_wc_alias():
     assert not scm.is_working_copy("abc123 | 2026-01-01 | me | msg", "board.kicad_pcb")
 
 
+def test_display_revision_names_working_copy_on_disk():
+    """The user sees "On disk" rather than the URL-safe folder name."""
+
+    assert scm.display_revision("working_copy") == "On disk"
+    assert scm.display_revision("abc123") == "abc123"
+
+
 def test_get_pages_preserves_exact_file_contents(git_project, tmp_path):
     """Saved revision sheets keep their trailing newline, like the working copy."""
 

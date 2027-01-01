@@ -611,6 +611,8 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
     date1, time1, date2, time2 = commit_datetimes.replace('"', "").split(" ")
 
     display_filename = board_filename or ""
+    version1 = generic.scm.display_revision(output_dir1)
+    version2 = generic.scm.display_revision(output_dir2)
 
     def label(name, value1, value2):
         return name + equality_marker(value1, value2)
@@ -622,7 +624,7 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
         "graphical_section_title": graphical_title,
         "graphical_row_class": "hidden" if graphical_hidden else "",
         "metadata_title": "Board - Configuration",
-        "version_label": label("Version", output_dir1, output_dir2),
+        "version_label": label("Version", version1, version2),
         "date_label": label("Date", date1, date2),
         "time_label": label("Time", time1, time2),
         "modules_label": label(
@@ -642,8 +644,8 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
         "date2": date2,
         "time1": time1,
         "time2": time2,
-        "hash1": output_dir1,
-        "hash2": output_dir2,
+        "hash1": version1,
+        "hash2": version2,
         "thickness1": board1_info.get("thickness"),
         "thickness2": board2_info.get("thickness"),
         "drawings1": board1_info.get("drawings"),
@@ -915,6 +917,8 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             triptych_values = {
                 "hash1": output_dir1,
                 "hash2": output_dir2,
+                "version1": generic.scm.display_revision(output_dir1),
+                "version2": generic.scm.display_revision(output_dir2),
                 "layer_name": layer_name,
                 "filename_svg": f,
                 "layer_class": html_class_from_layer_id(layer_id),

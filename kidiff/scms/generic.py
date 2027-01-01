@@ -24,9 +24,19 @@ class scm:
     # it appears in the generated page URLs.
     WORKING_COPY = "Working copy"
     WORKING_COPY_DIR = "working_copy"
+    # User-facing label for the working copy revision.
+    WORKING_COPY_DISPLAY = "On disk"
 
     # Short spelling accepted for the -a/-b command line options.
     WORKING_COPY_ALIAS = "wc"
+
+    @staticmethod
+    def display_revision(artifact):
+        """Return the user-facing label for a revision folder name."""
+
+        if artifact == scm.WORKING_COPY_DIR:
+            return scm.WORKING_COPY_DISPLAY
+        return artifact
 
     @staticmethod
     def revision_dir(output_dir, artifact):
