@@ -10,20 +10,20 @@ import sexpr
 
 from diff_tabs import has_changes, render_diff_tabs
 
-
+# Order is alphabetical, with connectivity items first, then graphical.
 DIFF_TABS = [
     ("Modules", ("Component", "Reference", "Position")),
-    ("Text", ("Text", "Position")),
-    ("Vias", ("Coordinate", "Size", "Drill", "Layers", "Net")),
-    ("FP Text", ("Reference", "Coordinate")),
     ("Pads", ("Number", "Type", "Shape", "Coordinate", "Size", "Layers", "Ratio")),
-    ("Graphics", ("Start", "End", "Width", "Net")),
-    ("Arcs", ("Start", "End", "Angle", "Width")),
     ("Segments", ("Start", "End", "Width", "Net")),
-    ("Circles", ("Centre", "End", "Width")),
+    ("Vias", ("Coordinate", "Size", "Drill", "Layers", "Net")),
     ("Zones", ("Net", "Net name", "Layers", "Outline", "Fill")),
-    ("Polygons", ("Points", "Width", "Net")),
+    ("Arcs", ("Start", "End", "Angle", "Width")),
+    ("Circles", ("Centre", "End", "Width")),
+    ("Graphics", ("Start", "End", "Width", "Net")),
     ("Images", ("Position", "Scale", "Data")),
+    ("Polygons", ("Points", "Width", "Net")),
+    ("Text", ("Text", "Position")),
+    ("Text (FP)", ("Reference", "Coordinate")),
 ]
 
 DIFF_ITEM_HEADS = {
@@ -289,13 +289,13 @@ def _board_item(node, placement=None):
         # draws nothing, so it must not feed the diff bbox.
         if sexpr.is_hidden(node):
             positions = []
-        return ("FP Text", layers, fields, fields, positions)
+        return ("Text (FP)", layers, fields, fields, positions)
 
     if head == "fp_text":
         fields = (sexpr.atom(node, 1), sexpr.values(node, "at", 2))
         if sexpr.is_hidden(node):
             positions = []
-        return ("FP Text", layers, fields, fields, positions)
+        return ("Text (FP)", layers, fields, fields, positions)
 
     if head == "gr_text":
         fields = (sexpr.atom(node, 0), sexpr.values(node, "at", 2))

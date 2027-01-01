@@ -73,7 +73,7 @@ def test_schematic_pages_show_their_own_changes(git_repo, tmp_path):
     assert any("160 100" in row for row in top_rows), top_rows
     # The sub-sheet reference itself is unchanged between the revisions,
     # so its tab is marked empty.
-    assert not data_rows(top_tabs["Sheets (=)"]), top_tabs["Sheets (=)"]
+    assert not data_rows(top_tabs["Subsheets (=)"]), top_tabs["Subsheets (=)"]
     # The sub sheet's change must not leak into the top page's tables.
     assert not any("125 100" in row for row in top_rows), top_rows
 

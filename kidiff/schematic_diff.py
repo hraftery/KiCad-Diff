@@ -13,21 +13,21 @@ import sexpr
 
 from diff_tabs import render_diff_tabs
 
-
+# Order is alphabetical, with connectivity items first, then graphical.
 SCHEMATIC_DIFF_TABS = [
-    ("Symbols", ("Library ID", "Reference", "Value", "Footprint", "DNP", "Position", "Unit")),
-    ("Text", ("Text", "Position")),
+    ("Junctions", ("Position",)),
     ("Labels", ("Type", "Text", "Shape", "Position")),
+    ("No Connects", ("Position",)),
+    ("Subsheets", ("Name", "Position", "Size")),
+    ("Symbols", ("Library ID", "Reference", "Value", "Footprint", "DNP", "Position", "Unit")),
     ("Wires", ("Start", "End")),
     ("Arcs", ("Start", "End", "Angle", "Width")),
     ("Circles", ("Centre", "End", "Width")),
-    ("Polylines", ("Points", "Width")),
     ("Curves", ("Start", "Control 1", "Control 2", "End", "Width")),
+    ("Polylines", ("Points", "Width")),
     ("Rectangles", ("Start", "End", "Width")),
-    ("Junctions", ("Position",)),
-    ("No Connects", ("Position",)),
-    ("Sheets", ("Name", "Position", "Size")),
     ("Title Block", ("Field", "Value")),
+    ("Text", ("Text", "Position")),
 ]
 
 TITLE_BLOCK_FIELDS = (
@@ -334,7 +334,7 @@ def _schematic_item(node):
         if name.endswith(".kicad_sch"):
             name = name[: -len(".kicad_sch")]
         fields = (name, sexpr.values(node, "at", 2), sexpr.values(node, "size", 2))
-        return ("Sheets", fields, fields, positions)
+        return ("Subsheets", fields, fields, positions)
 
     return None
 

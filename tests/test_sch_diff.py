@@ -383,7 +383,7 @@ def test_graphics_tabs(tmp_path):
 
 def test_sheets_tab_shows_moved_sheet_reference(tmp_path):
     v1, v2 = write_sheets(tmp_path)
-    rows = data_rows(tab_sections(diff_for(v1, v2))["Sheets"])
+    rows = data_rows(tab_sections(diff_for(v1, v2))["Subsheets"])
 
     assert any("sub" in row and "200 100" in row for row in rows), rows
     assert any("sub" in row and "201 100" in row for row in rows), rows
@@ -427,7 +427,7 @@ def test_fixture_sheets_show_their_own_changes():
     assert any("160 100" in row for row in wire_rows), wire_rows
     # The sub-sheet reference itself is unchanged between the revisions,
     # so its tab is marked empty.
-    assert not data_rows(tabs["Sheets (=)"]), tabs["Sheets (=)"]
+    assert not data_rows(tabs["Subsheets (=)"]), tabs["Subsheets (=)"]
 
     sub_html = diff_for(
         os.path.join(FIXTURES, "system", "v1", "sub.kicad_sch"),

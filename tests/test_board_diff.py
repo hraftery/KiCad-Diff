@@ -100,7 +100,7 @@ def test_vias_and_segments_tabs():
 
 def test_fp_text_tab_on_silkscreen():
     html = diff_for("F.SilkS")
-    rows = data_rows(tab_sections(html)["FP Text"])
+    rows = data_rows(tab_sections(html)["Text (FP)"])
     assert any("R2" in row for row in rows), rows
 
 
@@ -280,7 +280,7 @@ def test_footprint_children_use_board_coordinates(tmp_path):
     assert positions["Pads"] == [(100.0, 95.0)]
 
     # The "Reference" property at local (0, 10) is one full turn of +y to +x.
-    assert positions["FP Text"] == [(110.0, 100.0)]
+    assert positions["Text (FP)"] == [(110.0, 100.0)]
 
 
 def test_diff_bbox_stays_inside_the_plotted_board(tmp_path):
