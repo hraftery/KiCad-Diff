@@ -48,9 +48,7 @@ def test_stage_release_pcm_builds_archive_and_publishes_metadata(tmp_path):
     assert zip_path.is_file()
     assert result["published_packages_path"] == repository_dir / "packages.json"
     assert result["published_repository_path"] == repository_dir / "repository.json"
-    assert result["published_metadata_path"] == (
-        repository_dir / IDENTIFIER / "metadata.json"
-    )
+    assert not (repository_dir / IDENTIFIER).exists()
 
     packages = json.loads(
         result["published_packages_path"].read_text(encoding="utf-8")
@@ -58,15 +56,12 @@ def test_stage_release_pcm_builds_archive_and_publishes_metadata(tmp_path):
     repository = json.loads(
         result["published_repository_path"].read_text(encoding="utf-8")
     )
-    metadata = json.loads(
-        result["published_metadata_path"].read_text(encoding="utf-8")
-    )
-    assert packages["packages"] == [metadata]
+    metadata = packages["packages"][0]
     assert metadata == result["repository_metadata"]
     assert repository == result["repository_descriptor"]
     assert repository["packages"]["url"] == (
         "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
-        "docs/pcm/packages.json"
+        "kicad/pcm/repository/packages.json"
     )
     assert repository["packages"]["sha256"] == hashlib.sha256(
         result["published_packages_path"].read_bytes()
@@ -98,12 +93,9 @@ def test_stage_release_pcm_builds_archive_and_publishes_metadata(tmp_path):
     )
 
 
-def test_stage_release_pcm_replaces_stale_metadata(tmp_path):
+def test_stage_release_pcm_writes_only_repository_metadata(tmp_path):
     helper = _load_module()
     repository_dir = tmp_path / "docs" / "pcm"
-    stale = repository_dir / IDENTIFIER / "stale.json"
-    stale.parent.mkdir(parents=True)
-    stale.write_text("stale", encoding="utf-8")
 
     result = helper.stage_release_pcm(
         repo_root=REPO_ROOT,
@@ -111,10 +103,12 @@ def test_stage_release_pcm_replaces_stale_metadata(tmp_path):
         repository_dir=repository_dir,
     )
 
-    assert not stale.exists()
+    assert sorted(path.name for path in repository_dir.iterdir()) == [
+        "packages.json",
+        "repository.json",
+    ]
     assert result["published_repository_path"].is_file()
     assert result["published_packages_path"].is_file()
-    assert result["published_metadata_path"].is_file()
 
 
 def test_stage_release_pcm_cli_prints_zip_path_and_honours_download_url(tmp_path):
@@ -143,7 +137,7 @@ def test_stage_release_pcm_cli_prints_zip_path_and_honours_download_url(tmp_path
     assert completed.stdout.strip() == str(zip_path)
     assert zip_path.is_file()
     metadata = json.loads(
-        (repository_dir / IDENTIFIER / "metadata.json").read_text(encoding="utf-8")
-    )
+        (repository_dir / "packages.json").read_text(encoding="utf-8")
+    )["packages"][0]
     assert metadata["versions"][0]["download_url"] == "https://example.com/kidiff.zip"
     assert metadata["versions"][0]["version"] == version

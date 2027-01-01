@@ -4,10 +4,10 @@
 The builder uses only the Python standard library and is cross-platform.  It
 stages a clean package tree under ``build/pcm/``, embeds ``metadata.json``
 without repository-only download fields, creates a versioned ZIP archive, and
-writes the separate repository metadata files that carry the archive's
-download URL, SHA-256, download size and install size.  It also writes the
-``repository.json`` descriptor that KiCad's PCM fetches from the repository
-URL and which points at the generated ``packages.json``.
+writes the repository metadata files: ``packages.json`` with the archive's
+download URL, SHA-256, download size and install size, and ``repository.json``,
+the descriptor KiCad's PCM fetches from the repository URL that points at
+``packages.json``.
 
 Usage:
     python3 kicad/pcm/build_pcm.py
@@ -34,7 +34,9 @@ PACKAGE_IDENTIFIER = "com.github.hraftery.KiCad-Diff2"
 GITHUB_REPO = "hraftery/KiCad-Diff"
 REPOSITORY_NAME = "KiCad-Diff"
 DEFAULT_PACKAGES_URL = (
-    "https://raw.githubusercontent.com/{}/master/docs/pcm/packages.json".format(GITHUB_REPO)
+    "https://raw.githubusercontent.com/{}/master/kicad/pcm/repository/packages.json".format(
+        GITHUB_REPO
+    )
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -400,7 +402,6 @@ def build_package(
         <identifier>_v<version>.zip            # installable PCM archive
         repository.json                       # PCM repository descriptor
         packages.json                         # PCM v2 repository package list
-        <identifier>/metadata.json            # package metadata with download_*
     """
 
     repo_root = Path(repo_root).resolve()
@@ -450,14 +451,6 @@ def build_package(
         encoding="utf-8",
     )
 
-    identifier_dir = output_dir / identifier
-    identifier_dir.mkdir(parents=True, exist_ok=True)
-    repository_metadata_path = identifier_dir / "metadata.json"
-    repository_metadata_path.write_text(
-        json.dumps(repository_metadata, indent=4) + "\n",
-        encoding="utf-8",
-    )
-
     if packages_url is None:
         packages_url = DEFAULT_PACKAGES_URL
     repository_descriptor = build_repository_descriptor(
@@ -481,7 +474,6 @@ def build_package(
         "zip_path": zip_path,
         "download_url": download_url,
         "repository_metadata": repository_metadata,
-        "repository_metadata_path": repository_metadata_path,
         "packages_path": packages_path,
         "packages_url": packages_url,
         "repository_descriptor": repository_descriptor,
@@ -517,7 +509,7 @@ def parse_args(argv=None):
         default=None,
         help=(
             "URL recorded in repository.json for packages.json (default: the "
-            "GitHub raw URL for docs/pcm/packages.json)"
+            "GitHub raw URL for kicad/pcm/repository/packages.json)"
         ),
     )
     return parser.parse_args(argv)
@@ -545,7 +537,6 @@ def main(argv=None):
     print("Install size (bytes):   {}".format(result["install_size"]))
     print("Repository descriptor:  {}".format(result["repository_path"]))
     print("Repository packages:    {}".format(result["packages_path"]))
-    print("Repository metadata:    {}".format(result["repository_metadata_path"]))
     return 0
 
 

@@ -21,17 +21,7 @@ on the PATH, and to allow it to be monitored for logging and stop/restart purpos
 
 ## Installation
 
-In KiCad 7–10, open **Plugin and Content Manager**, add this package repository URL:
-
-```text
-https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/repository.json
-```
-
-Then install **KiCad Diff 2**. A **KiCad Diff (kidiff)** toolbar button appears in the PCB
-Editor.
-
-The prerequisites for the plugin are the same as the command line tool. See
-[Requirements](README.md#requirements) for details.
+See the project [README](/README.md#kicad-plugin).
 
 ### Supported KiCad versions
 
@@ -39,7 +29,7 @@ The package targets KiCad **7.0 through 10.0** on **macOS and Linux**. Windows i
 officially supported, although the launcher itself is platform-neutral.
 
 The plugin uses the legacy SWIG `pcbnew.ActionPlugin` runtime (defined in `kidiff_plugin.py`),
-which is the only KiCad plugin API that covers KiCad 7, 8 and 9 as well as 10. SWIG bindings are
+which is the only KiCad plugin API that covers KiCad 7, 8, 9 and 10. SWIG bindings are
 deprecated in KiCad 9 and are planned for removal in KiCad 11; the plugin is kept thin so the
 adapter (`kicad_context.py`) can later be replaced by an IPC action for KiCad 10+ or KiCad 11's
 Schematic Editor plugin support without changing the core.
@@ -90,8 +80,7 @@ Behaviour details:
 
 ### Package layout
 
-`kicad/pcm/build_pcm.py` is a standard-library-only builder that reads the version from
-`kidiff/__init__.py` and stages a clean package tree:
+`kicad/pcm/build_pcm.py` is a standard-library-only builder that stages the package tree:
 
 ```text
 metadata.json
@@ -114,7 +103,7 @@ resources/
 
 The source of truth remains `kicad/plugin/` and `kidiff/`. The build copies `kidiff/` at stage
 time instead of duplicating it in the repository. Caches and generated output (`__pycache__`,
-`*.pyc`, `.pytest_cache`, `.kidiff`, `.DS_Store`, etc.) are excluded, and the ZIP is deterministic.
+`*.pyc`, `.pytest_cache`, `.kidiff`, `.DS_Store`, etc.) are excluded.
 
 The archive filename is:
 
@@ -138,25 +127,18 @@ Package metadata uses the PCM v2 schema:
 - **Platforms:** `macos`, `linux`.
 - **License:** MIT.
 
-The packaged `metadata.json` contains the version from `kidiff/__init__.py` and deliberately
-omits download fields. The generated repository metadata is published in the committed
-`docs/pcm/` tree; do not edit these files by hand (see `docs/pcm/README.md`):
+The repository metadata is slightly different and is published in the committed
+`kicad/pcm/repository/` path. See `kicad/pcm/repository/README.md`.
 
-- `docs/pcm/repository.json` — generated PCM repository descriptor, including the URL, SHA-256
-  and update timestamp of `packages.json`.
-- `docs/pcm/packages.json` — generated PCM repository package list referenced by
-  `repository.json`.
-- `docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json` — generated per-package metadata.
-
-These record the real `download_url`, `download_sha256`, `download_size` and `install_size` for
-the release asset. The stable repository URL (the one to add in KiCad) is:
+The respository metadata contains the `download_url`, `download_sha256`, `download_size` and
+`install_size` for the release asset. The stable repository URL (the one to add in KiCad) is:
 
 ```text
-https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/repository.json
+https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/kicad/pcm/repository/repository.json
 ```
 
-Each release builds the package for the version in `kidiff/__init__.py`, attaches the ZIP to the
-GitHub release, and updates the committed repository metadata. `PCM_DOWNLOAD_URL` can override
+Each release builds the package for the version in `kidiff/__init__.py`, attaches the zip file to
+the GitHub release, and updates the committed repository metadata. `PCM_DOWNLOAD_URL` can override
 the recorded download URL for an alternative stable hosting location.
 
 ## Troubleshooting

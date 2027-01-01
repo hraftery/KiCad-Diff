@@ -9,8 +9,8 @@ set -euo pipefail
 #  1. prompts for the version bump and release notes                                  #
 #  2. copies the latest check badges into docs/badges/                                #
 #  3. updates kidiff/__init__.py and RELEASE_NOTES.md                                 #
-#  4. builds the release PCM zip and stages repository metadata in docs/pcm/          #
-#     (repository.json, packages.json and per-package metadata.json)                  #
+#  4. builds the release PCM zip and stages repository metadata in kicad/pcm/         #
+#     repository/ (repository.json, packages.json)                                    #
 #  5. commits, tags and pushes the release commit                                     #
 #  6. creates a GitHub release with the PCM zip attached                              #
 # The result is a new commit with the version, badge, PCM metadata and release-note   #
@@ -227,7 +227,7 @@ fi
 pcm_zip="$(python3 release/helpers/stage_release_pcm.py "${pcm_args[@]}")"
 echo "Built PCM package for $version: $pcm_zip"
 
-git add RELEASE_NOTES.md kidiff/__init__.py docs/pcm
+git add RELEASE_NOTES.md kidiff/__init__.py kicad/pcm/repository
 if [[ "$badges_ok" -eq 1 ]]; then
   git add docs/badges
 fi

@@ -2,7 +2,7 @@
     "$schema": "https://go.kicad.org/pcm/schemas/v2#/definitions/Repository",
     "name": "KiCad-Diff",
     "packages": {
-        "url": "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/docs/pcm/packages.json",
+        "url": "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/kicad/pcm/repository/packages.json",
         "sha256": "c3117b80b4bdb0128cdc78abc9684c8165c0e8d4f1fc31a3a3459ce1e3f1df22",
         "update_timestamp": 1798632384,
         "update_time_utc": "2026-12-30 12:06:24"

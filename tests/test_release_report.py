@@ -425,9 +425,8 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
         "docs/badges/kicad-9-git.json",
         "docs/badges/kicad-9.json",
         "docs/badges/release.json",
-        "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
-        "docs/pcm/packages.json",
-        "docs/pcm/repository.json",
+        "kicad/pcm/repository/packages.json",
+        "kicad/pcm/repository/repository.json",
         "kidiff/__init__.py",
     ]
     assert git_bare(bare, "show", "v0.0.1:kidiff/__init__.py") == (
@@ -435,15 +434,15 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
     )
     commit_message = git_bare(bare, "log", "-1", "--format=%B", "v0.0.1").strip()
     assert commit_message == "Release v0.0.1\n\n- Test notes"
-    packages_text = git_bare(bare, "show", "v0.0.1:docs/pcm/packages.json")
+    packages_text = git_bare(bare, "show", "v0.0.1:kicad/pcm/repository/packages.json")
     packages = json.loads(packages_text)
     repository = json.loads(
-        git_bare(bare, "show", "v0.0.1:docs/pcm/repository.json")
+        git_bare(bare, "show", "v0.0.1:kicad/pcm/repository/repository.json")
     )
     assert repository["schema_version"] == 2
     assert repository["packages"]["url"] == (
         "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
-        "docs/pcm/packages.json"
+        "kicad/pcm/repository/packages.json"
     )
     assert repository["packages"]["sha256"] == hashlib.sha256(
         packages_text.encode("utf-8")
@@ -464,14 +463,9 @@ def test_release_copies_badges_and_writes_version_badge(tmp_path):
         assert pcm_entry["install_size"] == sum(
             info.file_size for info in archive.infolist()
         )
-    pcm_metadata = json.loads(
-        git_bare(
-            bare,
-            "show",
-            "v0.0.1:docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
-        )
-    )
-    assert pcm_metadata == packages["packages"][0]
+    assert not (
+        repo / "kicad" / "pcm" / "repository" / "com.github.hraftery.KiCad-Diff2"
+    ).exists()
     gh_calls = (repo.parent / "gh-calls.log").read_text().splitlines()
     assert gh_calls[:4] == [
         "release",
@@ -532,9 +526,8 @@ def test_release_without_badges_branch_still_releases(tmp_path):
     changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
     assert changed == [
         "RELEASE_NOTES.md",
-        "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
-        "docs/pcm/packages.json",
-        "docs/pcm/repository.json",
+        "kicad/pcm/repository/packages.json",
+        "kicad/pcm/repository/repository.json",
         "kidiff/__init__.py",
     ]
 
@@ -586,9 +579,8 @@ def test_release_without_gh_prompts_and_prints_manual_commands(tmp_path):
     changed = git_bare(bare, "diff", "--name-only", "v0.0.1~1", "v0.0.1").split()
     assert changed == [
         "RELEASE_NOTES.md",
-        "docs/pcm/com.github.hraftery.KiCad-Diff2/metadata.json",
-        "docs/pcm/packages.json",
-        "docs/pcm/repository.json",
+        "kicad/pcm/repository/packages.json",
+        "kicad/pcm/repository/repository.json",
         "kidiff/__init__.py",
     ]
 

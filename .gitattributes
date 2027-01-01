@@ -1,3 +1,2 @@
-docs/pcm/repository.json linguist-generated
-docs/pcm/packages.json linguist-generated
-docs/pcm/*/metadata.json linguist-generated
+kicad/pcm/repository/repository.json linguist-generated
+kicad/pcm/repository/packages.json linguist-generated

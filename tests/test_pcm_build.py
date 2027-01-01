@@ -26,11 +26,11 @@ BUILD_SCRIPT = REPO_ROOT / "kicad" / "pcm" / "build_pcm.py"
 IDENTIFIER = "com.github.hraftery.KiCad-Diff2"
 DEFAULT_PACKAGES_URL = (
     "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
-    "docs/pcm/packages.json"
+    "kicad/pcm/repository/packages.json"
 )
 DEFAULT_REPOSITORY_URL = (
     "https://raw.githubusercontent.com/hraftery/KiCad-Diff/master/"
-    "docs/pcm/repository.json"
+    "kicad/pcm/repository/repository.json"
 )
 
 
@@ -184,10 +184,9 @@ def test_repository_metadata_has_valid_hash_url_and_sizes(tmp_path):
 
     packages_path = output_dir / "packages.json"
     repository_path = output_dir / "repository.json"
-    metadata_path = output_dir / IDENTIFIER / "metadata.json"
     assert result["packages_path"] == packages_path
     assert result["repository_path"] == repository_path
-    assert result["repository_metadata_path"] == metadata_path
+    assert not (output_dir / IDENTIFIER).exists()
 
     packages_data = json.loads(packages_path.read_text(encoding="utf-8"))
     repository_data = json.loads(repository_path.read_text(encoding="utf-8"))
@@ -197,8 +196,6 @@ def test_repository_metadata_has_valid_hash_url_and_sizes(tmp_path):
     assert repository_data["packages"]["url"] == DEFAULT_PACKAGES_URL
     assert len(packages_data["packages"]) == 1
     package_from_list = packages_data["packages"][0]
-    package_from_file = json.loads(metadata_path.read_text(encoding="utf-8"))
-    assert package_from_list == package_from_file
     assert package_from_list == result["repository_metadata"]
 
     repo_entry = package_from_list["versions"][0]
@@ -227,7 +224,7 @@ def test_repository_descriptor_is_compatible_with_kicad_7_through_10(tmp_path):
     result = builder.build_package(
         repo_root=REPO_ROOT,
         output_dir=output_dir,
-        packages_url="https://example.com/docs/pcm/packages.json",
+        packages_url="https://example.com/kicad/pcm/repository/packages.json",
         update_time=update_time,
     )
 
@@ -245,7 +242,7 @@ def test_repository_descriptor_is_compatible_with_kicad_7_through_10(tmp_path):
     assert repository_data["name"] == "KiCad-Diff"
     assert repository_data["maintainer"] == packages_data["packages"][0]["maintainer"]
     assert repository_data["packages"] == {
-        "url": "https://example.com/docs/pcm/packages.json",
+        "url": "https://example.com/kicad/pcm/repository/packages.json",
         "sha256": hashlib.sha256(packages_path.read_bytes()).hexdigest(),
         "update_timestamp": 1798628515,
         "update_time_utc": "2026-12-30 11:01:55",
@@ -287,7 +284,7 @@ def test_pcm_schema_validation_rejects_broken_metadata(tmp_path):
 
 
 def test_committed_pcm_metadata_and_plugin_instructions_are_consistent():
-    repository_dir = REPO_ROOT / "docs" / "pcm"
+    repository_dir = REPO_ROOT / "kicad" / "pcm" / "repository"
     repository_path = repository_dir / "repository.json"
     packages_path = repository_dir / "packages.json"
     repository = json.loads(repository_path.read_text(encoding="utf-8"))
@@ -429,8 +426,8 @@ def test_cli_entry_point_builds_requested_output_dir(tmp_path):
     assert (output_dir / "pcm" / "metadata.json").is_file()
     assert (output_dir / "{}_v{}.zip".format(IDENTIFIER, version)).is_file()
     repo_meta = json.loads(
-        (output_dir / IDENTIFIER / "metadata.json").read_text(encoding="utf-8")
-    )
+        (output_dir / "packages.json").read_text(encoding="utf-8")
+    )["packages"][0]
     assert repo_meta["versions"][0]["download_url"] == "https://example.com/kidiff.zip"
     assert repo_meta["versions"][0]["version"] == version
     repository = json.loads(
