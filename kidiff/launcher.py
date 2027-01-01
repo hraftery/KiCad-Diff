@@ -14,7 +14,6 @@ import atexit
 import contextlib
 import ctypes
 from dataclasses import dataclass
-import errno
 import json
 import os
 import signal
@@ -25,7 +24,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 try:
     from . import tool_paths
@@ -362,10 +361,8 @@ def is_port_in_use(port: int) -> bool:
             if os.name != "nt":
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind((host, port))
-        except OSError as error:
-            if error.errno in (errno.EADDRINUSE, errno.EACCES, 10048, 10013):
-                return True
-            # Treat any other bind error on an active port conservatively.
+        except OSError:
+            # Treat any bind failure conservatively: the port is not available.
             return True
         finally:
             sock.close()
@@ -373,18 +370,25 @@ def is_port_in_use(port: int) -> bool:
     return False
 
 
+def _poll_until(done: Callable[[], bool], timeout: float, interval: float = 0.05) -> bool:
+    """Check ``done()`` until it returns true or ``timeout`` seconds pass.
+
+    The predicate is always checked at least once, even with a zero timeout.
+    """
+
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        if done():
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(interval)
+
+
 def _wait_for_port_free(port: int, timeout: float = PORT_RELEASE_WAIT) -> bool:
     """Wait briefly for a recently stopped child's port to become free."""
-    
-    if not is_port_in_use(port):
-        return True
-    
-    deadline = time.monotonic() + max(0.0, timeout)
-    while time.monotonic() < deadline:
-        time.sleep(0.05)
-        if not is_port_in_use(port):
-            return True
-    return False
+
+    return _poll_until(lambda: not is_port_in_use(port), timeout)
 
 
 def read_log_tail(log_file: Optional[str], max_bytes: int = 4096) -> str:
@@ -407,17 +411,10 @@ def _wait_for_early_exit(
     process: subprocess.Popen, timeout: float
 ) -> Optional[int]:
     """Wait briefly for a newly started child to exit; return its code or None."""
-    
-    if timeout <= 0:
-        return None
-    deadline = time.monotonic() + timeout
-    while True:
-        exit_code = process.poll()
-        if exit_code is not None:
-            return exit_code
-        if time.monotonic() >= deadline:
-            return None
-        time.sleep(0.05)
+
+    if _poll_until(lambda: process.poll() is not None, timeout):
+        return process.poll()
+    return None
 
 
 def read_state(state_path: str) -> Optional[Dict[str, object]]:
@@ -520,10 +517,7 @@ def _linux_proc_info(pid: int) -> Optional[Tuple[str, int, str]]:
 
 def _windows_proc_info(pid: int) -> Optional[Tuple[bool, Optional[str]]]:
     """Return ``(is_alive, creation_filetime_str)`` via Win32 kernel32."""
-    
-    if os.name != "nt":
-        return None
-    
+
     try:
         kernel32 = ctypes.windll.kernel32
         handle = kernel32.OpenProcess(
@@ -620,14 +614,10 @@ def is_process_alive(pid: int, process: Optional[subprocess.Popen] = None) -> bo
     
     # Reap if it happened to be a direct child whose Popen handle was dropped.
     if hasattr(os, "waitpid") and hasattr(os, "WNOHANG"):
-        try:
+        with contextlib.suppress(OSError):
             waited_pid, _status = os.waitpid(pid, os.WNOHANG)
             if waited_pid == pid:
                 return False
-        except ChildProcessError:
-            pass
-        except OSError:
-            pass
     
     if sys.platform == "darwin":
         info = _macos_proc_info(pid)
@@ -746,14 +736,8 @@ def _wait_for_process_exit(
             return True
         except subprocess.TimeoutExpired:
             return process.poll() is not None
-    
-    deadline = time.monotonic() + max(0.0, timeout)
-    while True:
-        if not is_process_alive(pid):
-            return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.05)
+
+    return _poll_until(lambda: not is_process_alive(pid), timeout)
 
 
 def _terminate_windows_pid(pid: int, timeout: float) -> bool:
@@ -879,8 +863,7 @@ def _stop_state_entry(
     
     if state is None:
         _ACTIVE_CHILDREN.pop(key, None)
-        if os.path.exists(state_path):
-            remove_state(state_path)
+        remove_state(state_path)
         return None
     
     if require_target_match and not _state_matches_target(
@@ -978,17 +961,11 @@ def launch(
         timeout=stop_timeout,
     )
     
-    should_check_port = (
-        check_port
-        and resolved_port > 0
-        and not _disables_webserver(extra_args)
-    )
-    if should_check_port:
-        if replaced_pid is not None:
-            port_free = _wait_for_port_free(resolved_port)
-        else:
-            port_free = not is_port_in_use(resolved_port)
-        if not port_free:
+    if check_port and resolved_port > 0 and not _disables_webserver(extra_args):
+        # A child replaced moments ago can take a second to release its port;
+        # an unrelated owner fails the single immediate check.
+        release_wait = PORT_RELEASE_WAIT if replaced_pid is not None else 0.0
+        if not _wait_for_port_free(resolved_port, release_wait):
             raise PortInUseError(resolved_port)
     
     cmd = build_command(
