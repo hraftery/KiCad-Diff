@@ -281,6 +281,13 @@ def test_plugin_package_registers_and_delegates_to_shared_launcher(
             return Result()
 
         launcher.launch = fake_launch
+
+        # Simulate the KiCad runtime the prerequisite check expects: inside
+        # KiCad, wx is importable and kicad-cli is bundled.  Faking wx only
+        # now keeps the module-load assertion above meaningful.
+        sys.modules["wx"] = types.ModuleType("wx")
+        launcher.tool_paths.find_kicad_cli = lambda: "kicad-cli"
+
         result = registered[0].Run()
 
         assert len(calls) == 1
@@ -434,6 +441,8 @@ def test_plugin_warns_on_unsaved_board_and_honours_cancel_or_continue(
             state_file = "/tmp/launcher.json"
 
         launcher.launch = lambda **kwargs: calls.append(kwargs) or Result()
+        # Satisfy the prerequisite check without a host KiCad install.
+        launcher.tool_paths.find_kicad_cli = lambda: "kicad-cli"
 
         fake_wx = types.ModuleType("wx")
         fake_wx.OK = 1
@@ -508,6 +517,8 @@ def test_plugin_reports_port_conflict_and_launch_errors(tmp_path, staged_plugin)
 
         package = importlib.import_module(pkg_name)
         launcher = importlib.import_module(pkg_name + ".kidiff.launcher")
+        # Satisfy the prerequisite check without a host KiCad install.
+        launcher.tool_paths.find_kicad_cli = lambda: "kicad-cli"
 
         fake_wx = types.ModuleType("wx")
         fake_wx.OK = 1

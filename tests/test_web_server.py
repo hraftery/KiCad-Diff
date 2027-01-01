@@ -44,7 +44,9 @@ def test_verbose_keeps_aborted_request_tracebacks(monkeypatch, capsys, error):
     _report(error(32, "Broken pipe"))
 
     stderr = capsys.readouterr().err
-    assert "Exception occurred during processing of request" in stderr
+    # The stdlib report says "Exception happened" on Python 3.7 and
+    # "Exception occurred" on newer versions, so match the stable part.
+    assert "during processing of request" in stderr
     assert error.__name__ in stderr
 
 
@@ -54,7 +56,7 @@ def test_other_server_errors_still_print(monkeypatch, capsys):
     _report(RuntimeError("real server failure"))
 
     stderr = capsys.readouterr().err
-    assert "Exception occurred during processing of request" in stderr
+    assert "during processing of request" in stderr
     assert "real server failure" in stderr
 
 
