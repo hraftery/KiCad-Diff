@@ -353,6 +353,7 @@ th, td {
     table-layout: fixed;
 }
 
+.board-summary-left .board-summary-table + .board-summary-table,
 .board-summary-right .board-summary-table + .board-summary-table {
     margin-top: 12px;
 }

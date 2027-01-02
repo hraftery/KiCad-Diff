@@ -47,7 +47,16 @@
                         <td class="red">{time1}</td>
                         <td class="green">{time2}</td>
                     </tr>
-                    {schematic_graphical}
+                </tbody>
+            </table>
+            {schematic_graphical}
+            <table class="board-summary-table {graphical_row_class}">
+                <colgroup>
+                    <col class="board-summary-label" />
+                    <col class="board-summary-value" />
+                    <col class="board-summary-value" />
+                </colgroup>
+                <tbody>
                     <tr class="section-row {graphical_row_class}">
                         <td colspan="3">{graphical_section_title}</td>
                     </tr>

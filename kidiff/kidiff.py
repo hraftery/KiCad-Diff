@@ -752,9 +752,16 @@ def render_graphical_section(rows, title):
     """
 
     table_rows = [
-        "<tr class=\"section-row\"><td colspan=\"3\">{}</td></tr>\n".format(
+        "<table class=\"board-summary-table\">\n",
+        "    <colgroup>\n",
+        "        <col class=\"board-summary-label\" />\n",
+        "        <col class=\"board-summary-value\" />\n",
+        "        <col class=\"board-summary-value\" />\n",
+        "    </colgroup>\n",
+        "    <tbody>\n",
+        "        <tr class=\"section-row\"><td colspan=\"3\">{}</td></tr>\n".format(
             html.escape(title)
-        )
+        ),
     ]
 
     for row in rows:
@@ -779,6 +786,7 @@ def render_graphical_section(rows, title):
             )
         )
 
+    table_rows.append("    </tbody>\n</table>\n")
     return "".join(table_rows)
 
 
@@ -833,7 +841,7 @@ def schematic_summary_rows(output_dir1, output_dir2, schematic_filename):
             "Symbols",
             format_symbols_count(stats1),
             format_symbols_count(stats2),
-            "Total symbols (DNP count)",
+            "Total symbols (DNP count in parentheses)",
         ),
         (
             "Labels",
