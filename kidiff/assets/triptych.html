@@ -41,28 +41,42 @@
                      the untransformed outer group with a fixed viewport-region
                      filter, so only the geometry inside it is scaled. -->
                 <defs>
-                <!-- SourceGraphic is (ink1, ink2, 0). Swap R/G and darken
-                     against the original so both channels become
-                     min(ink1, ink2); sharedb moves that shared value into
-                     blue, and the arithmetic composite packs
-                     (ink1, ink2, shared). The final matrix maps that to
-                     paper + ink1*(red-paper) + ink2*(cyan-paper)
+                <!-- SourceGraphic is (ink1, ink2, 0). Schematic hairlines
+                     are sub-pixel at fit-to-page zoom, so their antialiased
+                     coverage peaks around 0.34 on an A4 sheet; without a
+                     boost that leaves one-sided ink as a muted red/cyan and
+                     shared ink as a near-paper grey. Boost each ink channel
+                     (clamped to 1) before combining so coverage >= 1/4
+                     reaches the full table-header hue or the 0.5 grey,
+                     while full-coverage board ink is unchanged. The same
+                     monotonic boost applies to both channels, so equal ink
+                     remains equal and stays neutral grey.
+                     Swap R/G and darken against the boosted source so both
+                     channels become min(ink1, ink2); sharedb moves that
+                     shared value into blue, and the arithmetic composite
+                     packs (ink1, ink2, shared). The final matrix maps that
+                     to paper + ink1*(red-paper) + ink2*(cyan-paper)
                      + shared*(grey-red-cyan+paper), with grey at 0.5.
                      One-sided ink reaches the .tbl/.tbr header hues;
                      equal ink stays on the paper-to-grey line. -->
                 <filter id="f-diff" filterUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-                <feColorMatrix in="SourceGraphic" result="swapped" type="matrix"
+                <feComponentTransfer in="SourceGraphic" result="boosted">
+                <feFuncR type="linear" slope="4" intercept="0" />
+                <feFuncG type="linear" slope="4" intercept="0" />
+                <feFuncB type="linear" slope="4" intercept="0" />
+                </feComponentTransfer>
+                <feColorMatrix in="boosted" result="swapped" type="matrix"
                 values="0 1 0 0 0
                 1 0 0 0 0
                 0 0 0 0 0
                 0 0 0 1 0" />
-                <feBlend in="SourceGraphic" in2="swapped" mode="darken" result="shared" />
+                <feBlend in="boosted" in2="swapped" mode="darken" result="shared" />
                 <feColorMatrix in="shared" result="sharedb" type="matrix"
                 values="0 0 0 0 0
                 0 0 0 0 0
                 1 0 0 0 0
                 0 0 0 0 1" />
-                <feComposite in="SourceGraphic" in2="sharedb" operator="arithmetic"
+                <feComposite in="boosted" in2="sharedb" operator="arithmetic"
                 k1="0" k2="1" k3="1" k4="0" result="packed" />
                 <feColorMatrix id="c-diff" in="packed" type="matrix"
                 values="0.6314  0.2431 -0.5471 0 0.1725

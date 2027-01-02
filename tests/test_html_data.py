@@ -204,6 +204,60 @@ def test_overlay_keeps_grey_midpoint_at_header_extremes():
         assert spread <= tol, (coverage, colour, spread, tol)
 
 
+def test_overlay_boosts_subpixel_ink_to_header_colours():
+    """Schematic hairlines reach full header strength at fit-to-page zoom.
+
+    A 0.1524 mm schematic stroke is sub-pixel at fit-to-page zoom, so its
+    antialiased coverage peaks around a third of a pixel. Without a boost
+    the overlay only gets a third of the way from paper to the header hue
+    (muted red/cyan, and near-paper grey for shared ink), unlike the
+    full-coverage board plots. f-diff boosts both ink channels identically
+    (clamped to 1) before packing them.
+    """
+
+    template = html_data.triptych_html
+    diff = _matrix_rows(template, "c-diff")
+    paper = _paper_colour()
+    red_header = _table_header_colour(r"\.tbl\s+th")
+    cyan_header = _table_header_colour(r"\.tbr\s+th")
+    grey = (0.5, 0.5, 0.5)
+
+    transfer = re.search(
+        r'<feComponentTransfer in="SourceGraphic" result="boosted">(.*?)'
+        r'</feComponentTransfer>',
+        template,
+        re.S,
+    )
+    assert transfer, "the overlay must boost SourceGraphic ink coverage"
+    funcs = re.findall(
+        r'<feFunc([RGB])\s+type="linear"\s+slope="([\d.]+)"\s+intercept="([\d.]+)"\s*/>',
+        transfer.group(1),
+    )
+    assert [channel for channel, _, _ in funcs] == ["R", "G", "B"], funcs
+    slopes = [float(slope) for _, slope, _ in funcs]
+    intercepts = [float(intercept) for _, _, intercept in funcs]
+    assert len(set(slopes)) == 1 and slopes[0] >= 4.0, slopes
+    assert intercepts == [0.0, 0.0, 0.0], intercepts
+
+    # No later primitive may read the unboosted source.
+    assert template.count('in="SourceGraphic"') == 1
+    assert '<feBlend in="boosted" in2="swapped"' in template
+    assert '<feComposite in="boosted" in2="sharedb"' in template
+
+    def boosted(coverage):
+        return min(1.0, slopes[0] * coverage)
+
+    # Hairline coverage down to a quarter pixel saturates the boost.
+    assert boosted(0.25) == 1.0
+    assert _close(_overlay_colour(diff, boosted(0.34), 0.0)[:3], red_header)
+    assert _close(_overlay_colour(diff, 0.0, boosted(0.34))[:3], cyan_header)
+    assert _close(
+        _overlay_colour(diff, boosted(0.34), boosted(0.34))[:3], grey
+    )
+    # Full-coverage ink is unchanged by the clamp.
+    assert _close(_overlay_colour(diff, boosted(1.0), 0.0)[:3], red_header)
+
+
 def test_index_summary_table_uses_the_diff_table_colours():
     """The index's top table paints revision 1 with the triptych's left colour.
 
