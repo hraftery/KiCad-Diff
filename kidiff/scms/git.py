@@ -128,6 +128,30 @@ class scm(generic_scm):
         )
 
     @staticmethod
+    def _get_project_files(repo_path, kicad_project_dir, revision=None):
+        """Returns the .kicad_pro files under the project directory."""
+
+        if revision is None:
+            local_root = os.path.join(repo_path, kicad_project_dir)
+            files = []
+            for dirpath, _dirnames, filenames in os.walk(local_root):
+                for filename in filenames:
+                    if filename.endswith(".kicad_pro"):
+                        relative = os.path.relpath(os.path.join(dirpath, filename), local_root)
+                        files.append(relative.replace(os.sep, "/"))
+            return sorted(files)
+
+        cmd = ["git", "ls-tree", "-r", "--name-only", revision]
+        stdout, stderr = settings.run_cmd(repo_path, cmd)
+        prefix = "" if kicad_project_dir == "." else kicad_project_dir + "/"
+
+        return sorted(
+            line[len(prefix):]
+            for line in stdout.splitlines()
+            if line.endswith(".kicad_pro") and line.startswith(prefix)
+        )
+
+    @staticmethod
     def _write_pages(repo_path, kicad_project_dir, prj_path, output_dir, revision, is_local, page_filename):
         """Writes all .kicad_sch files for one revision into output_dir."""
 
@@ -141,6 +165,30 @@ class scm(generic_scm):
             sch_files.append(page_filename)
 
         for filename in sch_files:
+            output_path = os.path.join(output_dir, filename)
+            output_subdir = os.path.dirname(output_path)
+            if output_subdir and not os.path.exists(output_subdir):
+                os.makedirs(output_subdir)
+
+            if is_local:
+                input_path = os.path.join(repo_path, kicad_project_dir, filename)
+                if not os.path.exists(input_path):
+                    continue
+                shutil.copyfile(input_path, output_path)
+            else:
+                cmd = ["git", "show", revision + ":" + os.path.join(prj_path, filename)]
+                stdout, stderr = settings.run_cmd(repo_path, cmd)
+                if not stdout:
+                    continue
+                with open(output_path, "w") as fout:
+                    fout.write(stdout)
+
+        # Project files carry schematic configuration such as the drawing
+        # sheet; extract them beside the sheets so each revision keeps its own.
+        project_files = scm._get_project_files(
+            repo_path, kicad_project_dir, None if is_local else revision
+        )
+        for filename in project_files:
             output_path = os.path.join(output_dir, filename)
             output_subdir = os.path.dirname(output_path)
             if output_subdir and not os.path.exists(output_subdir):

@@ -5,6 +5,7 @@ triptych pages.
 """
 
 import html
+import json
 import os
 
 from collections import Counter
@@ -52,6 +53,28 @@ SCHEMATIC_LABEL_TYPES = {
     "global_label": "Global",
     "hierarchical_label": "Hierarchical",
 }
+
+# Tabs whose items are sheet drawings rather than connectivity or symbols.
+SCHEMATIC_DRAWING_TABS = (
+    "Arcs", "Circles", "Curves", "Polylines", "Rectangles", "Text",
+)
+
+# Title-block fields shown in the schematic configuration panel. The names
+# are the .kicad_sch s-expression keys and the labels are the displayed rows.
+SCHEMATIC_CONFIGURATION_FIELDS = (
+    ("title", "Title"),
+    ("date", "Date"),
+    ("rev", "Revision"),
+)
+
+# KiCad prefixes references to files embedded in the project/schematic with
+# this URI scheme; only the embedded file's name is meaningful in the summary.
+EMBEDDED_FILE_PREFIX = "kicad-embed://"
+
+# Keep drawing-sheet paths readable in the narrow summary column: at most the
+# last few path segments, fitting within this many characters.
+DRAWING_SHEET_PATH_MAX_LENGTH = 40
+DRAWING_SHEET_PATH_MAX_SEGMENTS = 3
 
 
 def _wire_endpoints(node):
@@ -470,6 +493,215 @@ def parse_schematic_sheets(sch_path):
         ))
 
     return sheets
+
+
+def schematic_sheet_files(top_path):
+    """Return the top sheet and every sub-sheet reachable from it.
+
+    The top sheet comes first; each sub-sheet follows its parent. Paths are
+    normalised absolute paths, so a sub-sheet referenced more than once is
+    counted once and a cycle cannot loop forever. A referenced sheet whose
+    file is missing stays in the list: the reference still represents a sheet
+    in the hierarchy even though its primitives cannot be read.
+    """
+
+    if not top_path or not os.path.isfile(top_path):
+        return []
+
+    root = os.path.normpath(os.path.abspath(top_path))
+    seen = [root]
+    seen_set = {root}
+    pending = [root]
+
+    while pending:
+        current = pending.pop(0)
+
+        if not os.path.isfile(current):
+            continue
+
+        for _name, sheet_file in parse_schematic_sheets(current):
+            if not sheet_file:
+                continue
+
+            child = os.path.normpath(
+                os.path.join(os.path.dirname(current), sheet_file)
+            )
+
+            if child in seen_set:
+                continue
+
+            seen_set.add(child)
+            seen.append(child)
+            pending.append(child)
+
+    return seen
+
+
+def schematic_graphical_stats(top_path):
+    """Count schematic primitives across the hierarchy rooted at top_path.
+
+    Returns symbol totals (with the do-not-populate subset), local/global/
+    hierarchical label counts, sheet drawing counts and the number of sheets.
+    """
+
+    stats = {
+        "symbols": 0,
+        "dnp": 0,
+        "labels_local": 0,
+        "labels_global": 0,
+        "labels_hierarchical": 0,
+        "drawings": 0,
+        "sheets": 0,
+    }
+
+    sheet_files = schematic_sheet_files(top_path)
+    stats["sheets"] = len(sheet_files)
+
+    label_keys = {
+        "Local": "labels_local",
+        "Global": "labels_global",
+        "Hierarchical": "labels_hierarchical",
+    }
+
+    for sheet_path in sheet_files:
+        if not os.path.isfile(sheet_path):
+            continue
+
+        for tab, _layers, fields, _key, _positions in parse_schematic_items(sheet_path):
+            if tab == "Symbols":
+                stats["symbols"] += 1
+                if len(fields) > 4 and fields[4] == "yes":
+                    stats["dnp"] += 1
+            elif tab == "Labels":
+                key = label_keys.get(fields[0]) if fields else None
+                if key is not None:
+                    stats[key] += 1
+            elif tab in SCHEMATIC_DRAWING_TABS:
+                stats["drawings"] += 1
+
+    return stats
+
+
+def parse_schematic_configuration(sch_path):
+    """Return the top sheet's Title, Date, Revision and Paper values."""
+
+    values = {
+        "Title": "",
+        "Date": "",
+        "Revision": "",
+        "Paper": "",
+    }
+
+    if not sch_path or not os.path.isfile(sch_path):
+        return values
+
+    sheet = _schematic_root(sch_path)
+    title_block = sexpr.child(sheet, "title_block")
+
+    if title_block is not None:
+        for field, label in SCHEMATIC_CONFIGURATION_FIELDS:
+            node = sexpr.child(title_block, field)
+            if node is not None:
+                values[label] = sexpr.atom(node, 0)
+
+    paper = sexpr.child(sheet, "paper")
+    if paper is not None:
+        values["Paper"] = " ".join(sexpr.atoms(paper))
+
+    return values
+
+
+def shorten_path(value, max_length=DRAWING_SHEET_PATH_MAX_LENGTH,
+                 max_segments=DRAWING_SHEET_PATH_MAX_SEGMENTS):
+    """Abbreviate a long display path, keeping its trailing segments.
+
+    Paths that already fit are returned unchanged. Otherwise keep as many of
+    the last segments as fit within ``max_length`` and ``max_segments``,
+    prefixing them with an ellipsis when leading segments were dropped. If the
+    filename alone is too long, keep its trailing characters after an ellipsis.
+    """
+
+    if len(value) <= max_length:
+        normalized = value.replace("\\", "/")
+        segments = [part for part in normalized.split("/") if part]
+        if len(segments) <= max_segments:
+            return value
+
+    normalized = value.replace("\\", "/")
+    rooted = normalized.startswith("/")
+    segments = [part for part in normalized.split("/") if part]
+
+    if not segments:
+        return value if len(value) <= max_length else value[:max_length]
+
+    last = segments[-1]
+    if len(last) > max_length - 1:
+        return "\u2026" + last[-(max_length - 1):]
+
+    if len(segments) == 1:
+        return value
+
+    chosen = [last]
+    if len(chosen) < len(segments) and len(last) > max_length - 2:
+        return "\u2026" + last[-(max_length - 1):]
+
+    for segment in reversed(segments[:-1]):
+        if len(chosen) >= max_segments:
+            break
+
+        candidate = "/".join([segment] + chosen)
+        if len(chosen) + 1 == len(segments):
+            candidate_result = ("/" if rooted else "") + candidate
+        else:
+            candidate_result = "\u2026/" + candidate
+
+        if len(candidate_result) > max_length:
+            break
+
+        chosen.insert(0, segment)
+
+    if len(chosen) < len(segments):
+        return "\u2026/" + "/".join(chosen)
+
+    return ("/" if rooted else "") + "/".join(chosen)
+
+
+def parse_drawing_sheet(project_path):
+    """Return the schematic drawing sheet named by a .kicad_pro file.
+
+    KiCad stores a custom drawing-sheet reference under
+    ``schematic.page_layout_descr_file``; an empty or missing value means the
+    built-in default sheet. The row is shown even when no project file was
+    extracted, so it reports "Default" rather than disappearing. Embedded
+    drawing sheets use a ``kicad-embed://`` reference; its internal scheme
+    prefix is stripped so the embedded file's name is shown. Long paths are
+    reduced to their trailing segments so the summary stays readable.
+    """
+
+    if not project_path or not os.path.isfile(project_path):
+        return "Default"
+
+    try:
+        with open(project_path, encoding="utf-8", errors="replace") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return "Default"
+
+    schematic = data.get("schematic") if isinstance(data, dict) else None
+    if not isinstance(schematic, dict):
+        return "Default"
+
+    value = schematic.get("page_layout_descr_file") or ""
+    if not isinstance(value, str):
+        return "Default"
+
+    if value.startswith(EMBEDDED_FILE_PREFIX):
+        value = value[len(EMBEDDED_FILE_PREFIX):]
+
+    if not value:
+        return "Default"
+
+    return shorten_path(value)
 
 
 def schematic_file_for_page(rev_dir, page_filename, svg_page_stem):

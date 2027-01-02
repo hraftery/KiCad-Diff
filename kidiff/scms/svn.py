@@ -117,7 +117,20 @@ class scm(generic_scm):
         stdout, stderr = settings.run_cmd(repo_path, cmd)
         
         return [path for path in stdout.splitlines() if path.endswith(".kicad_sch")]
-    
+
+    @staticmethod
+    def _get_project_files(repo_path, kicad_project_dir, revision=None):
+        """Returns the .kicad_pro files in the kicad_project_dir directory."""
+
+        if revision is None:
+            cmd = ["svn", "ls", "-R", kicad_project_dir]
+        else:
+            cmd = ["svn", "ls", "-R", "-r", revision, kicad_project_dir]
+
+        stdout, stderr = settings.run_cmd(repo_path, cmd)
+
+        return [path for path in stdout.splitlines() if path.endswith(".kicad_pro")]
+
     @staticmethod
     def _write_pages(repo_path, kicad_project_dir, prj_path, output_dir, revision, is_local, page_filename):
         """Writes all .kicad_sch files for one revision into output_dir."""
@@ -148,7 +161,29 @@ class scm(generic_scm):
                 stdout, stderr = settings.run_cmd(repo_path, cmd)
                 with open(output_path, "w") as fout:
                     fout.write(stdout)
-    
+
+        # Project files carry schematic configuration such as the drawing
+        # sheet; extract them beside the sheets so each revision keeps its own.
+        project_files = scm._get_project_files(
+            repo_path, kicad_project_dir, None if is_local else revision
+        )
+        for filename in project_files:
+            output_path = os.path.join(output_dir, filename)
+            output_subdir = os.path.dirname(output_path)
+            if output_subdir and not os.path.exists(output_subdir):
+                os.makedirs(output_subdir)
+
+            if is_local:
+                input_path = os.path.join(local_root, filename)
+                if not os.path.exists(input_path):
+                    continue
+                shutil.copyfile(input_path, output_path)
+            else:
+                cmd = ["svn", "cat", "-r", revision, os.path.join(prj_path, filename)]
+                stdout, stderr = settings.run_cmd(repo_path, cmd)
+                with open(output_path, "w") as fout:
+                    fout.write(stdout)
+
     @staticmethod
     def get_pages(kicad_sch_path, repo_path, kicad_project_dir, page_filename, artifact_a, artifact_b, datetime_a, datetime_b):
         """Write all kicad_sch files for each resolved revision folder."""

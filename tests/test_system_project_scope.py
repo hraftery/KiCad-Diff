@@ -104,6 +104,8 @@ def test_board_target_renders_only_board_layers(git_repo, tmp_path):
         index_html = _index_html(output_dir)
         assert "Board - Graphical" in index_html
         assert "Board - Configuration" in index_html
+        assert "Schematic - Graphical" not in index_html
+        assert "Schematic - Configuration" not in index_html
         assert "board.html" not in index_html
 
 
@@ -126,10 +128,41 @@ def test_schematic_target_renders_only_schematic_sheets(git_repo, tmp_path):
 
         index_html = _index_html(output_dir)
         assert "Schematic - Graphical" in index_html
+        assert "Schematic - Configuration" in index_html
         assert "Board - Graphical" not in index_html
+        assert "Board - Configuration" not in index_html
+        for label in ("Symbols", "Labels", "Drawings", "Sheet count",
+                      "Title", "Date", "Revision", "Paper", "Drawing sheet"):
+            assert label in index_html, label
         assert "board-00" not in index_html
         assert "board.html" in index_html
         assert "board-sub.html" in index_html
+
+
+def test_project_renders_schematic_summary_above_board_summary(tmp_path):
+    repo, rev1, rev2 = _make_repo(tmp_path)
+    output_dir = tmp_path / "out"
+
+    with helpers.run_kidiff(
+        repo, "project", rev1, rev2, str(output_dir), helpers.free_port(), KICAD_CLI
+    ):
+        index_html = _index_html(output_dir)
+
+        assert index_html.index("Schematic - Graphical") < index_html.index(
+            "Board - Graphical"
+        )
+        assert index_html.index("Schematic - Configuration") < index_html.index(
+            "Board - Configuration"
+        )
+        assert '<tr class="unchanged" title="Total symbols (DNP count in parentheses)">' \
+            '<td>Symbols (=)</td>' in index_html
+        assert '<td class="red">0 (0)</td>' in index_html
+        assert 'title="Local / Global / Hierarchical label counts"' in index_html
+        assert '<td>Labels (=)</td>' in index_html
+        assert '<td class="red">0/0/0</td>' in index_html
+        assert '<td>Sheet count (=)</td>' in index_html
+        assert '<td>Drawing sheet (=)</td>' in index_html
+        assert '<td class="red">Default</td>' in index_html
 
 
 def test_project_without_board_schematic_only_run(tmp_path):
@@ -151,6 +184,8 @@ def test_project_without_board_schematic_only_run(tmp_path):
         assert "Selected Commits" in index_html
         assert rev1 in index_html and rev2 in index_html
         assert "Board - Graphical" not in index_html
+        assert "Schematic - Graphical" in index_html
+        assert "Schematic - Configuration" in index_html
 
 
 def test_project_without_schematic_board_only_run(tmp_path):
@@ -171,3 +206,5 @@ def test_project_without_schematic_board_only_run(tmp_path):
         index_html = _index_html(output_dir)
         assert "Board - Graphical" in index_html
         assert "Board - Configuration" in index_html
+        assert "Schematic - Graphical" not in index_html
+        assert "Schematic - Configuration" not in index_html

@@ -58,6 +58,9 @@ def svn_project(tmp_path_factory):
 
     (stage / "sub").mkdir(parents=True)
     (stage / "top.kicad_sch").write_text("top schematic")
+    (stage / "top.kicad_pro").write_text(
+        '{"schematic": {"page_layout_descr_file": "custom.kicad_wks"}}'
+    )
     (stage / "board.kicad_pcb").write_text("board")
     # Subsheets can be anywhere. We handle same dir, and sub dirs.
     (stage / "sub-sheet.kicad_sch").write_text("sub schematic")
@@ -69,6 +72,7 @@ def svn_project(tmp_path_factory):
         "mkdir", "project",
         "mkdir", "project/sub",
         "put", "top.kicad_sch", "project/top.kicad_sch",
+        "put", "top.kicad_pro", "project/top.kicad_pro",
         "put", "board.kicad_pcb", "project/board.kicad_pcb",
         "put", "sub-sheet.kicad_sch", "project/sub-sheet.kicad_sch",
         "put", "sub/sub-dir-sheet.kicad_sch", "project/sub/sub-dir-sheet.kicad_sch",
@@ -145,6 +149,7 @@ def test_revision_folders_are_reused(svn_project, tmp_path):
         rev1_dir = out / "1"
         assert (rev1_dir / board).read_text() == "board"
         assert (rev1_dir / page).read_text() == "top schematic"
+        assert "custom.kicad_wks" in (rev1_dir / "top.kicad_pro").read_text()
 
         (rev1_dir / board).write_text("cached board")
         (rev1_dir / page).write_text("cached sheet")
@@ -202,6 +207,7 @@ def test_working_copy_artefact_writes_pages_to_local(svn_project, tmp_path):
 
         assert (out / "working_copy" / board).read_text() == "board two"
         assert (out / "working_copy" / page).read_text() == "top schematic"
+        assert (out / "working_copy" / "top.kicad_pro").is_file()
         assert not (out / working_copy_artifact).exists()
     finally:
         settings.output_dir = previous_output

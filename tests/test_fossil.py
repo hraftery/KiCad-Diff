@@ -74,6 +74,9 @@ def fossil_project(tmp_path, monkeypatch):
     project = wc / "project"
     (project / "sub").mkdir(parents=True)
     (project / "top.kicad_sch").write_text("top schematic")
+    (project / "top.kicad_pro").write_text(
+        '{"schematic": {"page_layout_descr_file": "custom.kicad_wks"}}'
+    )
     (project / "board.kicad_pcb").write_text("board")
     (project / "sub" / "nested.kicad_sch").write_text("nested schematic")
     (project / "notes.txt").write_text("not a schematic")
@@ -151,6 +154,7 @@ def test_get_pages_local_copies_all_sheets(fossil_project, tmp_path):
 
     assert (out / "working_copy" / "top.kicad_sch").is_file()
     assert (out / "working_copy" / "sub" / "nested.kicad_sch").is_file()
+    assert (out / "working_copy" / "top.kicad_pro").is_file()
     # A sheet outside the project directory is not copied.
     assert not (out / "working_copy" / "outside.kicad_sch").exists()
 
@@ -232,6 +236,7 @@ def test_get_pages_extracts_revision_sheets(fossil_project, tmp_path):
         settings.output_dir = previous_output
 
     assert (out / rev1[:6] / page).read_text() == "top schematic"
+    assert "custom.kicad_wks" in (out / rev1[:6] / "top.kicad_pro").read_text()
     assert (out / rev1[:6] / "sub" / "nested.kicad_sch").read_text() == "nested schematic"
     assert not (out / rev1[:6] / "sub" / "deep.kicad_sch").exists()
     assert (out / rev2[:6] / "sub" / "deep.kicad_sch").read_text() == "deep schematic"

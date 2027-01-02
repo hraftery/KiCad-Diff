@@ -707,6 +707,7 @@ def render_index_header(values):
     values.setdefault("graphical_section_title", "Board - Graphical")
     values.setdefault("graphical_row_class", "")
     values.setdefault("metadata_title", "Board - Configuration")
+    values.setdefault("schematic_graphical", "")
     return custom_page.index_header.format(**values)
 
 
@@ -742,6 +743,137 @@ def render_page_layout_panel(rows, title="Board - Configuration"):
     return custom_page.index_metadata.format(**values)
 
 
+def render_graphical_section(rows, title):
+    """Return summary rows for a graphical stats section.
+
+    Each row is ``(label, value1, value2)`` with an optional fourth item of
+    hover text. Rows whose values match are muted and labelled with " (=)",
+    matching the board summary and configuration panels.
+    """
+
+    table_rows = [
+        "<tr class=\"section-row\"><td colspan=\"3\">{}</td></tr>\n".format(
+            html.escape(title)
+        )
+    ]
+
+    for row in rows:
+        label, value1, value2 = row[:3]
+        tooltip = row[3] if len(row) > 3 else ""
+        unchanged = equality_class(value1, value2)
+        label += equality_marker(value1, value2)
+
+        attributes = ""
+        if unchanged:
+            attributes += " class=\"{}\"".format(unchanged)
+        if tooltip:
+            attributes += " title=\"{}\"".format(html.escape(tooltip, quote=True))
+
+        table_rows.append(
+            "<tr{}><td>{}</td><td class=\"red\">{}</td>"
+            "<td class=\"green\">{}</td></tr>\n".format(
+                attributes,
+                html.escape(label),
+                html.escape(value1),
+                html.escape(value2),
+            )
+        )
+
+    return "".join(table_rows)
+
+
+def format_symbols_count(stats):
+    """Symbol total followed by the DNP count in parentheses."""
+
+    return "{} ({})".format(stats.get("symbols", 0), stats.get("dnp", 0))
+
+
+def format_labels_count(stats):
+    """Local/global/hierarchical label counts separated by slashes."""
+
+    return "{}/{}/{}".format(
+        stats.get("labels_local", 0),
+        stats.get("labels_global", 0),
+        stats.get("labels_hierarchical", 0),
+    )
+
+
+def schematic_project_file(rev_dir, schematic_filename):
+    """Return a revision's .kicad_pro path matching the schematic stem."""
+
+    preferred = os.path.join(
+        rev_dir, os.path.splitext(schematic_filename)[0] + ".kicad_pro"
+    )
+    if os.path.isfile(preferred):
+        return preferred
+
+    try:
+        names = sorted(os.listdir(rev_dir))
+    except OSError:
+        return preferred
+
+    for name in names:
+        if name.endswith(".kicad_pro"):
+            return os.path.join(rev_dir, name)
+
+    return preferred
+
+
+def schematic_summary_rows(output_dir1, output_dir2, schematic_filename):
+    """Build the schematic graphical and configuration summary rows."""
+
+    top1 = os.path.join(settings.output_dir, output_dir1, schematic_filename)
+    top2 = os.path.join(settings.output_dir, output_dir2, schematic_filename)
+
+    stats1 = schematic_diff.schematic_graphical_stats(top1)
+    stats2 = schematic_diff.schematic_graphical_stats(top2)
+
+    graphical_rows = [
+        (
+            "Symbols",
+            format_symbols_count(stats1),
+            format_symbols_count(stats2),
+            "Total symbols (DNP count)",
+        ),
+        (
+            "Labels",
+            format_labels_count(stats1),
+            format_labels_count(stats2),
+            "Local / Global / Hierarchical label counts",
+        ),
+        (
+            "Drawings",
+            str(stats1.get("drawings", 0)),
+            str(stats2.get("drawings", 0)),
+        ),
+    ]
+
+    config1 = schematic_diff.parse_schematic_configuration(top1)
+    config2 = schematic_diff.parse_schematic_configuration(top2)
+
+    project1 = schematic_project_file(
+        os.path.join(settings.output_dir, output_dir1), schematic_filename
+    )
+    project2 = schematic_project_file(
+        os.path.join(settings.output_dir, output_dir2), schematic_filename
+    )
+
+    configuration_rows = [
+        ("Sheet count", str(stats1.get("sheets", 0)), str(stats2.get("sheets", 0))),
+        ("Title", config1.get("Title", ""), config2.get("Title", "")),
+        ("Date", config1.get("Date", ""), config2.get("Date", "")),
+        ("Revision", config1.get("Revision", ""), config2.get("Revision", "")),
+        ("Paper", config1.get("Paper", ""), config2.get("Paper", "")),
+        (
+            "Drawing sheet",
+            schematic_diff.parse_drawing_sheet(project1),
+            schematic_diff.parse_drawing_sheet(project2),
+        ),
+    ]
+
+    return graphical_rows, configuration_rows
+
+
 def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, output_dir1, output_dir2, commit_datetimes, schematic_filename=None):
     """Write out HTML using template. Iterate through files in diff directories, generating
     thumbnails and three way view (triptych) page.
@@ -764,6 +896,10 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
 
     index_html = open(web_index, "w")
 
+    board_page_rows = []
+    schematic_config_rows = []
+    configuration_panels = []
+
     if include_board:
         board1_path = os.path.join(settings.output_dir, output_dir1, board_filename)
         board2_path = os.path.join(settings.output_dir, output_dir2, board_filename)
@@ -773,7 +909,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
 
         board_title = board1_info.get("title")
 
-        page_layout_rows = board_diff.page_layout_rows(board1_path, board2_path)
+        board_page_rows = board_diff.page_layout_rows(board1_path, board2_path)
 
         # The stackup is board configuration, not a graphical layer stat, so it
         # sits with the drawing-sheet metadata rather than in the
@@ -781,27 +917,13 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
         # followed by the overall board thickness, all in microns. Rendering it
         # as a page-layout row also carries it through live-assets re-renders
         # with the rest of the configuration.
-        page_layout_rows.insert(
+        board_page_rows.insert(
             0,
             (
                 "Stackup (\u00b5m)",
                 board_diff.stackup_summary(board1_path, board1_info.get("thickness")),
                 board_diff.stackup_summary(board2_path, board2_info.get("thickness")),
             ),
-        )
-
-        index_values = index_page_values(
-            output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
-            board_filename,
-        )
-        index_values["metadata"] = render_page_layout_panel(page_layout_rows)
-        metadata_title = "Board - Configuration"
-
-        # "No differences" is about what the generated pages show: every tile and
-        # every configuration value is unchanged. The webserver prompt uses this
-        # to avoid serving an empty diff by default.
-        differences_found = any(
-            value1 != value2 for _label, value1, value2 in page_layout_rows
         )
     else:
         board_title = os.path.splitext(schematic_filename)[0] if include_schematic else ""
@@ -811,16 +933,42 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             "modules": 0, "nets": 0,
         }
         board2_info = dict(board1_info)
-        page_layout_rows = []
-        index_values = index_page_values(
-            output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
-            schematic_filename,
-            graphical_title="Schematic - Graphical",
-            graphical_hidden=True,
+
+    index_values = index_page_values(
+        output_dir1, output_dir2, commit_datetimes, board1_info, board2_info,
+        board_filename if include_board else schematic_filename,
+        graphical_title="Board - Graphical" if include_board else "",
+        graphical_hidden=not include_board,
+    )
+
+    if include_schematic:
+        schematic_graphical_rows, schematic_config_rows = schematic_summary_rows(
+            output_dir1, output_dir2, schematic_filename
         )
-        index_values["metadata"] = ""
-        metadata_title = None
-        differences_found = False
+        index_values["schematic_graphical"] = render_graphical_section(
+            schematic_graphical_rows, "Schematic - Graphical"
+        )
+        configuration_panels.append(
+            ("Schematic - Configuration", schematic_config_rows)
+        )
+    else:
+        index_values["schematic_graphical"] = ""
+
+    if include_board:
+        configuration_panels.append(("Board - Configuration", board_page_rows))
+
+    index_values["metadata"] = "".join(
+        render_page_layout_panel(rows, title=title)
+        for title, rows in configuration_panels
+    )
+
+    # "No differences" is about what the generated pages show: every tile and
+    # every configuration value is unchanged. The webserver prompt uses this
+    # to avoid serving an empty diff by default.
+    differences_found = any(
+        value1 != value2
+        for _label, value1, value2 in schematic_config_rows + board_page_rows
+    )
 
     index_html.write(render_index_header(index_values))
 
@@ -828,8 +976,8 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
     # the current templates without re-plotting. Filled in as the loop runs.
     live_page_data = {
         "index": index_values,
-        "page_layout_rows": page_layout_rows,
-        "metadata_title": metadata_title,
+        "page_layout_rows": board_page_rows,
+        "configuration_panels": configuration_panels,
         "gallery_items": [],
         "triptych": {},
     }
@@ -1021,13 +1169,22 @@ def render_live_index():
         return None
 
     values = dict(live_pages["index"])
-    metadata_title = live_pages.get("metadata_title", "Board - Configuration")
-    if metadata_title is None:
-        values["metadata"] = ""
-    else:
-        values["metadata"] = render_page_layout_panel(
-            live_pages.get("page_layout_rows", []), title=metadata_title
+    values.setdefault("schematic_graphical", "")
+
+    panels = live_pages.get("configuration_panels")
+    if panels is not None:
+        values["metadata"] = "".join(
+            render_page_layout_panel(rows, title=title)
+            for title, rows in panels
         )
+    else:
+        metadata_title = live_pages.get("metadata_title", "Board - Configuration")
+        if metadata_title is None:
+            values["metadata"] = ""
+        else:
+            values["metadata"] = render_page_layout_panel(
+                live_pages.get("page_layout_rows", []), title=metadata_title
+            )
 
     parts = [render_index_header(values)]
 

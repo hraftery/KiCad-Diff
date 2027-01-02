@@ -211,8 +211,12 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
         assert "board" in file_cell.group(1), file_cell.group(1)
         assert ".kicad_pcb" not in file_cell.group(1), file_cell.group(1)
         assert "Commits" in index_html
+        assert "Schematic - Graphical" in index_html
+        assert "Schematic - Configuration" in index_html
         assert "Board - Graphical" in index_html
         assert "Board - Configuration" in index_html
+        assert index_html.index("Schematic - Graphical") < index_html.index("Board - Graphical")
+        assert index_html.index("Schematic - Configuration") < index_html.index("Board - Configuration")
         assert "Stackup (\u00b5m)" in index_html
         assert "Title" in index_html and "Company" in index_html
         assert "2001-02-03" in index_html and "2001-02-04" in index_html

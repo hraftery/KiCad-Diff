@@ -818,3 +818,142 @@ def test_bbox_includes_sheet_block(tmp_path):
     assert bbox["y"] == 100, bbox
     assert bbox["width"] == 40, bbox
     assert bbox["height"] == 20, bbox
+
+
+SUMMARY_TOP_SHEET = """(kicad_sch
+(version 20231120)
+(paper "A3" portrait)
+(title_block
+(title "Top Title")
+(date "2027-01-02")
+(rev "B")
+)
+(lib_symbols)
+(symbol (lib_id "Device:R") (at 10 10 0) (unit 1) (dnp no) (uuid "s1")
+(property "Reference" "R1" (at 10 9 0) (effects (font (size 1.27 1.27))))
+(property "Value" "1k" (at 10 11 0) (effects (font (size 1.27 1.27)))))
+(symbol (lib_id "Device:C") (at 20 10 0) (unit 1) (dnp yes) (uuid "s2")
+(property "Reference" "C1" (at 20 9 0) (effects (font (size 1.27 1.27))))
+(property "Value" "1u" (at 20 11 0) (effects (font (size 1.27 1.27)))))
+(label "L1" (at 30 10 0) (effects (font (size 1.27 1.27))))
+(global_label "G1" (shape input) (at 40 10 0) (effects (font (size 1.27 1.27))))
+(hierarchical_label "H1" (shape input) (at 50 10 0) (effects (font (size 1.27 1.27))))
+(text "note" (at 10 20 0) (effects (font (size 1.27 1.27))))
+(polyline (pts (xy 10 30) (xy 20 30)) (stroke (width 0.1) (type solid)))
+(rectangle (start 30 30) (end 40 40) (stroke (width 0.1) (type solid)))
+(circle (center 50 30) (end 55 30) (stroke (width 0.1) (type solid)))
+(arc (start 60 30) (end 70 30) (angle -90) (stroke (width 0.1) (type solid)))
+(curve (start 10 50) (ctrl1 15 55) (ctrl2 20 45) (end 25 50) (stroke (width 0.1) (type solid)))
+(sheet (at 80 10) (size 20 20) (uuid "sh1")
+(property "Sheetname" "sub" (at 80 9.3 0) (effects (font (size 1.27 1.27))))
+(property "Sheetfile" "sub.kicad_sch" (at 80 30.7 0) (effects (font (size 1.27 1.27)))))
+(embedded_fonts no)
+)
+"""
+
+SUMMARY_SUB_SHEET = """(kicad_sch
+(version 20231120)
+(paper "A4")
+(lib_symbols)
+(symbol (lib_id "Device:R") (at 10 10 0) (unit 1) (dnp no) (uuid "s3")
+(property "Reference" "R2" (at 10 9 0) (effects (font (size 1.27 1.27))))
+(property "Value" "2k" (at 10 11 0) (effects (font (size 1.27 1.27)))))
+(symbol (lib_id "Device:C") (at 20 10 0) (unit 1) (dnp yes) (uuid "s4")
+(property "Reference" "C2" (at 20 9 0) (effects (font (size 1.27 1.27))))
+(property "Value" "2u" (at 20 11 0) (effects (font (size 1.27 1.27)))))
+(label "L2" (at 30 10 0) (effects (font (size 1.27 1.27))))
+(wire (pts (xy 10 20) (xy 20 20)) (stroke (width 0) (type default)))
+(polyline (pts (xy 10 30) (xy 20 30)) (stroke (width 0.1) (type solid)))
+(embedded_fonts no)
+)
+"""
+
+
+def test_schematic_graphical_stats_count_the_hierarchy(tmp_path):
+    """Symbols/DNP, labels by type, drawings and sheets span all sheets."""
+
+    top = tmp_path / "top.kicad_sch"
+    sub = tmp_path / "sub.kicad_sch"
+    top.write_text(SUMMARY_TOP_SHEET)
+    sub.write_text(SUMMARY_SUB_SHEET)
+
+    stats = schematic_diff.schematic_graphical_stats(str(top))
+
+    assert stats["symbols"] == 4
+    assert stats["dnp"] == 2
+    assert stats["labels_local"] == 2
+    assert stats["labels_global"] == 1
+    assert stats["labels_hierarchical"] == 1
+    # Top sheet has text + 5 shapes; sub-sheet adds one polyline. Wires and
+    # labels are not drawings.
+    assert stats["drawings"] == 7
+    assert stats["sheets"] == 2
+
+
+def test_schematic_configuration_comes_from_the_top_sheet(tmp_path):
+    """Title, Date, Revision and Paper are read from the top-level sheet."""
+
+    top = tmp_path / "top.kicad_sch"
+    top.write_text(SUMMARY_TOP_SHEET)
+
+    values = schematic_diff.parse_schematic_configuration(str(top))
+
+    assert values == {
+        "Title": "Top Title",
+        "Date": "2027-01-02",
+        "Revision": "B",
+        "Paper": "A3 portrait",
+    }
+
+
+def test_parse_drawing_sheet_reads_project_and_defaults(tmp_path):
+    """A custom .kicad_pro drawing sheet is named; empty/missing means Default."""
+
+    project = tmp_path / "board.kicad_pro"
+    project.write_text('{"schematic": {"page_layout_descr_file": "custom.kicad_wks"}}')
+    assert schematic_diff.parse_drawing_sheet(str(project)) == "custom.kicad_wks"
+
+    project.write_text(
+        '{"schematic": {"page_layout_descr_file": "kicad-embed://embedded.kicad_wks"}}'
+    )
+    assert schematic_diff.parse_drawing_sheet(str(project)) == "embedded.kicad_wks"
+
+    project.write_text('{"schematic": {"page_layout_descr_file": ""}}')
+    assert schematic_diff.parse_drawing_sheet(str(project)) == "Default"
+
+    project.write_text('{"schematic": {"page_layout_descr_file": "kicad-embed://"}}')
+    assert schematic_diff.parse_drawing_sheet(str(project)) == "Default"
+
+    assert schematic_diff.parse_drawing_sheet(str(tmp_path / "missing.kicad_pro")) == "Default"
+
+
+def test_shorten_path_keeps_trailing_segments_within_limits():
+    """Long drawing-sheet paths keep their readable tail within 40 chars."""
+
+    assert schematic_diff.shorten_path("custom.kicad_wks") == "custom.kicad_wks"
+    assert schematic_diff.shorten_path("sheets/custom.kicad_wks") == "sheets/custom.kicad_wks"
+
+    # More than three segments: keep the last three, prefixed with an ellipsis.
+    many = "/home/user/projects/board/sheets/custom.kicad_wks"
+    shortened = schematic_diff.shorten_path(many)
+    assert shortened == "\u2026/board/sheets/custom.kicad_wks"
+    assert len(shortened) <= 40
+
+    # Long segment names are dropped from the left until the tail fits.
+    long_segments = "very-long-directory-name/another-long-directory-name/board/design.kicad_wks"
+    shortened = schematic_diff.shorten_path(long_segments)
+    assert shortened.startswith("\u2026/")
+    assert shortened.endswith("design.kicad_wks")
+    assert len(shortened) <= 40
+
+    # A filename longer than the limit keeps its suffix after an ellipsis.
+    long_name = "a" * 35 + "custom.kicad_wks"
+    shortened = schematic_diff.shorten_path(long_name)
+    assert shortened.startswith("\u2026")
+    assert shortened.endswith("custom.kicad_wks")
+    assert len(shortened) <= 40
+
+    # Windows separators are normalised when a path needs shortening.
+    assert schematic_diff.shorten_path(
+        "C:\\Users\\designer\\projects\\board\\sheets\\custom.kicad_wks"
+    ) == "\u2026/board/sheets/custom.kicad_wks"

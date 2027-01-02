@@ -42,6 +42,9 @@ def git_project(tmp_path):
     (project / "sub").mkdir(parents=True)
     (project / "top.kicad_sch").write_text("top schematic")
     (project / "sub" / "nested.kicad_sch").write_text("nested schematic")
+    (project / "top.kicad_pro").write_text(
+        '{"schematic": {"page_layout_descr_file": "custom.kicad_wks"}}'
+    )
     (project / "notes.txt").write_text("not a schematic")
     (repo / "outside.kicad_sch").write_text("outside the project")
 
@@ -120,8 +123,38 @@ def test_get_pages_local_copies_all_sheets(git_project, tmp_path):
 
     assert (out / "working_copy" / "top.kicad_sch").is_file()
     assert (out / "working_copy" / "sub" / "nested.kicad_sch").is_file()
+    assert (out / "working_copy" / "top.kicad_pro").is_file()
     # A sheet outside the project directory is not copied.
     assert not (out / "working_copy" / "outside.kicad_sch").exists()
+
+
+def test_get_pages_extracts_project_file_for_revision(git_project, tmp_path):
+    """The project file travels with each revision for drawing-sheet metadata."""
+
+    import settings
+
+    repo, rev1, _rev2 = git_project
+    page = "top.kicad_sch"
+    previous_output = getattr(settings, "output_dir", None)
+    out = tmp_path / "out"
+    out.mkdir()
+    settings.output_dir = str(out)
+
+    artifact_a, artifact_b, datetime_a, datetime_b = scm.get_revision_info(
+        str(repo), "project", page, rev1, "Working copy", page=True
+    )
+
+    try:
+        scm.get_pages(
+            str(repo / "project" / page), str(repo), "project", page,
+            artifact_a, artifact_b, datetime_a, datetime_b,
+        )
+    finally:
+        settings.output_dir = previous_output
+
+    project_file = out / rev1 / "top.kicad_pro"
+    assert project_file.is_file()
+    assert "custom.kicad_wks" in project_file.read_text()
 
 
 def test_get_pages_accepts_board_filename_for_working_copy(git_project, tmp_path):
