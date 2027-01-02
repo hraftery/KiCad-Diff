@@ -973,9 +973,13 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             else:
                 sch_items1 = schematic_diff.parse_schematic_items(sch_path1) if sch_path1 else []
                 sch_items2 = schematic_diff.parse_schematic_items(sch_path2) if sch_path2 else []
-                diff_html, diff_bbox = schematic_diff.process_schematic_diff(sch_items1, sch_items2)
+                svg_path1 = os.path.join(settings.output_dir, output_dir1, f)
+                svg_path2 = os.path.join(settings.output_dir, output_dir2, f)
+                diff_html, diff_bbox = schematic_diff.process_schematic_diff(
+                    sch_items1, sch_items2, svg_path1, svg_path2
+                )
                 processed = diff_html
-
+                
                 # A sheet added or removed in one revision is a real diff (its
                 # items show as added/removed), so only warn when the page
                 # cannot be resolved in either revision: without this, a broken

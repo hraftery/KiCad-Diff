@@ -123,9 +123,15 @@ def render_diff_tabs(tabs, items1, items2, match):
     checked = "checked='checked'"
     final = ""
 
-    # Bounding box of every primitive that shows up in the diff on this page.
-    # Built tab-by-tab and unioned at the end so we do not rely on the renderer
-    # to expose positions separately.
+    # Part 1 of the bbox: positions of every primitive that shows up in the
+    # diff. Built tab-by-tab and then unioned at the end. For boards this is
+    # the final bbox. For schematic pages, process_schematic_diff() later
+    # unions this with part 2, which is a diff reverse engineered from the
+    # rendered SVG geometry.
+    # Part 2 was introduced because drawing-sheet elements have no positions
+    # in the .kicad_sch file. Keeping both and unioning provides a safety
+    # net. Neither bbox calculation has significant runtime, which is
+    # dominated by revision extraction and SVG generation.
     bbox_points = []
 
     for tabn, (label, headers) in enumerate(tabs):

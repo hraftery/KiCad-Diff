@@ -9,6 +9,8 @@ synthetic and fixture sheet files, so they are fast and run in the default
 import os
 import re
 
+import pytest
+
 import schematic_diff
 
 
@@ -455,6 +457,22 @@ TITLE_BLOCK_SHEET_V1 = """(kicad_sch
 """
 
 
+def write_title_svg(path, paths, view_box="0 0 297.0022 210.0072"):
+    """Write a minimal kicad-cli-style SVG containing the given path data."""
+
+    elements = [
+        '<path d="{}" />'.format(" ".join(path_data.split()))
+        for path_data in paths
+    ]
+    path.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}">\n{}\n</svg>\n'.format(
+            view_box, "\n".join(elements)
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
 def test_title_block_tab_shows_changed_sheet_fields(tmp_path):
     """Each sheet's title block is diffed in the triptych table."""
 
@@ -466,10 +484,22 @@ def test_title_block_tab_shows_changed_sheet_fields(tmp_path):
         .replace('(date "2026-11-19")', '(date "2026-11-22")')
         .replace('(rev "A")', '(rev "B")')
     )
+    svg1 = write_title_svg(tmp_path / "title_v1.svg", [
+        "M178 180 L190 180",   # unchanged title glyphs must not widen bbox
+        "M200 191 L222 192",   # old date glyphs
+        "M263 191 L271 193",   # old revision glyphs
+    ])
+    svg2 = write_title_svg(tmp_path / "title_v2.svg", [
+        "M178 180 L190 180",
+        "M200 191 L223 193",   # new date glyphs
+        "M263 191 L270 193",   # new revision glyphs
+    ])
 
     html, bbox = schematic_diff.process_schematic_diff(
         schematic_diff.parse_schematic_items(str(v1)),
         schematic_diff.parse_schematic_items(str(v2)),
+        str(svg1),
+        str(svg2),
     )
     tabs = tab_sections(html)
     rows = data_rows(tabs["Title Block"])
@@ -483,8 +513,113 @@ def test_title_block_tab_shows_changed_sheet_fields(tmp_path):
     assert not any("<td>Company</td>" in row for row in rows), rows
     assert not any("<td>Paper</td>" in row for row in rows), rows
 
-    # The title block is drawn on the sheet without stored coordinates.
+    # The bbox covers the actual differing SVG geometry (old+new date and
+    # revision glyph paths), not a guessed page rectangle or unchanged text.
+    assert bbox == {"x": 200.0, "y": 191.0, "width": 71.0, "height": 2.0}
+
+
+def test_title_block_bbox_comes_from_svg_not_default_sheet_geometry(tmp_path):
+    """A custom drawing sheet's field placement is followed, not A4 defaults."""
+
+    v1 = tmp_path / "custom_v1.kicad_sch"
+    v2 = tmp_path / "custom_v2.kicad_sch"
+    v1.write_text(TITLE_BLOCK_SHEET_V1)
+    v2.write_text(TITLE_BLOCK_SHEET_V1.replace('(rev "A")', '(rev "B")'))
+    svg1 = write_title_svg(
+        tmp_path / "custom_v1.svg",
+        ["M31.5 75 L43.5 77"],
+        view_box="0 0 100 90",
+    )
+    svg2 = write_title_svg(
+        tmp_path / "custom_v2.svg",
+        ["M31.5 75 L44 77.5"],
+        view_box="0 0 100 90",
+    )
+
+    _html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+        str(svg1),
+        str(svg2),
+    )
+
+    assert bbox == {"x": 31.5, "y": 75.0, "width": 12.5, "height": 2.5}
+
+
+def test_title_block_bbox_is_none_without_svg(tmp_path):
+    """Without the plotted SVG there is nothing to infer positions from."""
+
+    v1 = tmp_path / "nosvg_v1.kicad_sch"
+    v2 = tmp_path / "nosvg_v2.kicad_sch"
+    v1.write_text(TITLE_BLOCK_SHEET_V1)
+    v2.write_text(TITLE_BLOCK_SHEET_V1.replace('(rev "A")', '(rev "B")'))
+
+    _html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+    )
+
     assert bbox is None
+
+
+def test_paper_change_bbox_covers_changed_svg_geometry(tmp_path):
+    """Changing the paper redraws the frame, so the bbox covers both frames."""
+
+    v1 = tmp_path / "paper_v1.kicad_sch"
+    v2 = tmp_path / "paper_v2.kicad_sch"
+    v1.write_text(TITLE_BLOCK_SHEET_V1.replace('(paper "A4")', '(paper "A3")'))
+    v2.write_text(TITLE_BLOCK_SHEET_V1)
+    svg1 = write_title_svg(
+        tmp_path / "paper_v1.svg", ["M0 0 L420 297"], view_box="0 0 420 297"
+    )
+    svg2 = write_title_svg(
+        tmp_path / "paper_v2.svg", ["M0 0 L297 210"], view_box="0 0 297 210"
+    )
+
+    html, bbox = schematic_diff.process_schematic_diff(
+        schematic_diff.parse_schematic_items(str(v1)),
+        schematic_diff.parse_schematic_items(str(v2)),
+        str(svg1),
+        str(svg2),
+    )
+    rows = data_rows(tab_sections(html)["Title Block"])
+
+    assert any("<td>Paper</td>" in row and "A3" in row for row in rows), rows
+    assert any("<td>Paper</td>" in row and "A4" in row for row in rows), rows
+    assert bbox == {"x": 0.0, "y": 0.0, "width": 420.0, "height": 297.0}
+
+
+def test_bbox_unions_primitive_positions_with_svg_geometry(tmp_path):
+    """SVG geometry is a whole-page visual diff, not a title-block-only one.
+
+    It is unioned with table positions even when the only changed schematic
+    items are ordinary primitives, so a shape change anywhere on the sheet
+    still widens the zoom box.
+    """
+
+    v1 = tmp_path / "union_v1.kicad_sch"
+    v2 = tmp_path / "union_v2.kicad_sch"
+    v1.write_text(SHEET_V1)
+    v2.write_text(SHEET_V2)
+    items1 = schematic_diff.parse_schematic_items(str(v1))
+    items2 = schematic_diff.parse_schematic_items(str(v2))
+    _html, primitive_bbox = schematic_diff.process_schematic_diff(items1, items2)
+
+    svg1 = write_title_svg(tmp_path / "union_v1.svg", ["M500 500 L510 510"])
+    svg2 = write_title_svg(tmp_path / "union_v2.svg", ["M500 500 L511 512"])
+    _html, bbox = schematic_diff.process_schematic_diff(
+        items1, items2, str(svg1), str(svg2)
+    )
+
+    assert primitive_bbox is not None
+    assert bbox["x"] == min(primitive_bbox["x"], 500.0)
+    assert bbox["y"] == min(primitive_bbox["y"], 500.0)
+    assert bbox["x"] + bbox["width"] == max(
+        primitive_bbox["x"] + primitive_bbox["width"], 511.0
+    )
+    assert bbox["y"] + bbox["height"] == max(
+        primitive_bbox["y"] + primitive_bbox["height"], 512.0
+    )
 
 
 def test_title_block_fields_are_compared_per_sheet(tmp_path):
@@ -499,12 +634,13 @@ def test_title_block_fields_are_compared_per_sheet(tmp_path):
         .replace('(company "Praan")\n', "")
     )
 
-    html, _bbox = schematic_diff.process_schematic_diff(
+    html, bbox = schematic_diff.process_schematic_diff(
         schematic_diff.parse_schematic_items(str(v1)),
         schematic_diff.parse_schematic_items(str(v2)),
     )
     rows = data_rows(tab_sections(html)["Title Block"])
 
+    assert bbox is None
     assert any("<td>Company</td>" in row and "<td>Praan</td>" in row for row in rows), rows
     assert any("<td>Comment 2</td>" in row and "Heath Raftery" in row for row in rows), rows
     assert any("<td>Comment 2</td>" in row and "Someone Else" in row for row in rows), rows

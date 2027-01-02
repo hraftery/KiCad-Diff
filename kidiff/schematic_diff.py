@@ -6,6 +6,9 @@ triptych pages.
 
 import html
 import os
+import re
+
+import xml.etree.ElementTree as ET
 
 from collections import Counter
 
@@ -36,6 +39,14 @@ TITLE_BLOCK_FIELDS = (
     ("rev", "Revision"),
     ("company", "Company"),
 )
+
+SVG_PATH_TOKEN_RE = re.compile(
+    r"[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?"
+)
+SVG_PATH_ARITY = {
+    "M": 2, "L": 2, "H": 1, "V": 1, "C": 6,
+    "S": 4, "Q": 4, "T": 2, "A": 7, "Z": 0,
+}
 
 # Placed primitives at the top level of a .kicad_sch file. lib_symbols is
 # deliberately not here: its (symbol ...) entries are library definitions,
@@ -347,13 +358,282 @@ def _schematic_root(sch_path):
     return root[0] if root else []
 
 
+def _path_points(path_data):
+    """Return the path's points (including curve control points)."""
+
+    tokens = SVG_PATH_TOKEN_RE.findall(path_data)
+    points = []
+    command = None
+    x = y = 0.0
+    start_x = start_y = 0.0
+    index = 0
+
+    def read_values(start, count):
+        values = []
+        position = start
+        for _ in range(count):
+            if position >= len(tokens) or tokens[position].isalpha():
+                return None, position
+            try:
+                values.append(float(tokens[position]))
+            except ValueError:
+                return None, position
+            position += 1
+        return values, position
+
+    while index < len(tokens):
+        token = tokens[index]
+        if token.isalpha():
+            command = token
+            index += 1
+            if command in "Zz":
+                x, y = start_x, start_y
+                continue
+
+        if command is None:
+            break
+
+        upper = command.upper()
+        count = SVG_PATH_ARITY.get(upper)
+        if not count:
+            # Unknown or malformed command: skip one token to make progress.
+            index += 1
+            continue
+
+        values, next_index = read_values(index, count)
+        if values is None:
+            index += 1
+            continue
+        index = next_index
+
+        relative = command.islower()
+        base_x, base_y = x, y
+
+        if upper == "M":
+            x = values[0] + (base_x if relative else 0.0)
+            y = values[1] + (base_y if relative else 0.0)
+            start_x, start_y = x, y
+            points.append((x, y))
+            # Extra coordinate pairs after moveto are implicit lineto.
+            command = "l" if relative else "L"
+        elif upper == "L":
+            x = values[0] + (base_x if relative else 0.0)
+            y = values[1] + (base_y if relative else 0.0)
+            points.append((x, y))
+        elif upper == "H":
+            x = values[0] + (base_x if relative else 0.0)
+            points.append((x, y))
+        elif upper == "V":
+            y = values[0] + (base_y if relative else 0.0)
+            points.append((x, y))
+        elif upper in ("C", "S", "Q", "T"):
+            last_x, last_y = base_x, base_y
+            for offset in range(0, count, 2):
+                px = values[offset] + (base_x if relative else 0.0)
+                py = values[offset + 1] + (base_y if relative else 0.0)
+                points.append((px, py))
+                last_x, last_y = px, py
+            x, y = last_x, last_y
+        elif upper == "A":
+            # Include the arc endpoint; control arguments are not points.
+            x = values[5] + (base_x if relative else 0.0)
+            y = values[6] + (base_y if relative else 0.0)
+            points.append((x, y))
+
+    return points
+
+
+def _path_bbox(path_data):
+    points = _path_points(path_data)
+    if not points:
+        return None
+
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _merge_bboxes(a, b):
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+
+
+def _svg_geometry(svg_path):
+    """Map each drawable SVG shape to its occurrence count and bounding box.
+
+    Comparing these geometry counts between two revisions finds exactly the
+    drawn shapes that changed, without depending on drawing-sheet text labels
+    or where a custom sheet places its title block.
+    """
+
+    try:
+        root = ET.parse(svg_path).getroot()
+    except (OSError, ET.ParseError):
+        return {}
+
+    geometry = {}
+
+    def add(key, bbox):
+        if bbox is None:
+            return
+        count, existing = geometry.get(key, (0, None))
+        geometry[key] = (count + 1, _merge_bboxes(existing, bbox))
+
+    for element in root.iter():
+        tag = element.tag.rsplit("}", 1)[-1]
+        attrib = element.attrib
+
+        if tag == "path":
+            data = attrib.get("d", "")
+            if not data.strip():
+                continue
+            key = ("path", " ".join(data.split()))
+            add(key, _path_bbox(data))
+        elif tag == "rect":
+            try:
+                x = float(attrib.get("x", "0"))
+                y = float(attrib.get("y", "0"))
+                width = float(attrib.get("width", "0"))
+                height = float(attrib.get("height", "0"))
+            except ValueError:
+                continue
+            key = (
+                "rect", attrib.get("x", "0"), attrib.get("y", "0"),
+                attrib.get("width", "0"), attrib.get("height", "0"),
+                attrib.get("rx", ""), attrib.get("ry", ""),
+            )
+            add(key, (x, y, x + width, y + height))
+        elif tag in ("circle", "ellipse"):
+            try:
+                cx = float(attrib.get("cx", "0"))
+                cy = float(attrib.get("cy", "0"))
+                rx = float(attrib.get("r", attrib.get("rx", "0")))
+                ry = float(attrib.get("r", attrib.get("ry", "0")))
+            except ValueError:
+                continue
+            key = (
+                tag, attrib.get("cx", "0"), attrib.get("cy", "0"),
+                attrib.get("r", attrib.get("rx", "0")),
+                attrib.get("r", attrib.get("ry", "0")),
+            )
+            add(key, (cx - rx, cy - ry, cx + rx, cy + ry))
+        elif tag == "line":
+            try:
+                x1 = float(attrib.get("x1", "0"))
+                y1 = float(attrib.get("y1", "0"))
+                x2 = float(attrib.get("x2", "0"))
+                y2 = float(attrib.get("y2", "0"))
+            except ValueError:
+                continue
+            key = (
+                "line", attrib.get("x1", "0"), attrib.get("y1", "0"),
+                attrib.get("x2", "0"), attrib.get("y2", "0"),
+            )
+            add(key, (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+        elif tag in ("polyline", "polygon"):
+            raw = attrib.get("points", "")
+            tokens = SVG_PATH_TOKEN_RE.findall(raw)
+            numbers = []
+            try:
+                numbers = [float(token) for token in tokens if not token.isalpha()]
+            except ValueError:
+                continue
+            if len(numbers) < 2:
+                continue
+            xs = numbers[0::2]
+            ys = numbers[1::2]
+            key = (tag, " ".join(raw.split()))
+            add(key, (min(xs), min(ys), max(xs), max(ys)))
+
+    return geometry
+
+
+def _svg_geometry_diff_bbox(svg_path1, svg_path2):
+    """Bounding box of rendered shapes that differ between two revisions.
+
+    This is part 2 of the schematic page bbox. It was introduced because
+    drawing-sheet elements (title block fields, frame and paper) are drawn
+    by KiCad and have no positions stored in the .kicad_sch file, so part 1
+    (positions carried by parsed table items) cannot see a title-block-only
+    change. Comparing the rendered SVG geometry finds those visible shapes
+    without guessing a standard title block location or matching text labels,
+    so custom drawing sheets work too.
+
+    This is a whole-page visual diff, not a title-block-only match: any
+    differing rendered shape contributes. Reading both SVGs costs only
+    milliseconds per page, insignificant compared with revision extraction
+    and SVG generation.
+    """
+
+    if not svg_path1 or not svg_path2:
+        return None
+
+    geometry1 = _svg_geometry(svg_path1)
+    geometry2 = _svg_geometry(svg_path2)
+    changed = None
+
+    for key in set(geometry1) | set(geometry2):
+        count1, bbox1 = geometry1.get(key, (0, None))
+        count2, bbox2 = geometry2.get(key, (0, None))
+        if count1 == count2:
+            continue
+        changed = _merge_bboxes(changed, bbox1)
+        changed = _merge_bboxes(changed, bbox2)
+
+    if changed is None:
+        return None
+
+    return {
+        "x": changed[0],
+        "y": changed[1],
+        "width": changed[2] - changed[0],
+        "height": changed[3] - changed[1],
+    }
+
+
+def _union_bboxes(bbox1, bbox2):
+    """Union of the two schematic-page bbox estimates, ignoring either None.
+
+    Part 1 is the bbox accumulated from positions carried by changed table
+    items (see diff_tabs.render_diff_tabs()); part 2 is the whole-page
+    rendered SVG geometry diff (see _svg_geometry_diff_bbox()). Either can be
+    None (no SVG paths, unreadable SVG, or no positional table items).
+
+    Unioning them is a safety net rather than a requirement: part 2 covers
+    drawing-sheet changes with no .kicad_sch positions, while part 1 remains
+    the fallback when SVG geometry is unavailable and guards against anything
+    the SVG geometry comparison misses. Neither calculation has significant
+    runtime impact compared with revision extraction and SVG generation.
+    """
+
+    if bbox1 is None:
+        return bbox2
+    if bbox2 is None:
+        return bbox1
+
+    x_min = min(bbox1["x"], bbox2["x"])
+    y_min = min(bbox1["y"], bbox2["y"])
+    x_max = max(bbox1["x"] + bbox1["width"], bbox2["x"] + bbox2["width"])
+    y_max = max(bbox1["y"] + bbox1["height"], bbox2["y"] + bbox2["height"])
+
+    return {
+        "x": x_min,
+        "y": y_min,
+        "width": x_max - x_min,
+        "height": y_max - y_min,
+    }
+
+
 def _title_block_items(sheet):
     """Return Title Block tab items for a sheet's title block and paper.
 
-    Each field is a (label, value) row with no position: the title block is
-    part of the drawing sheet, which kicad-cli draws rather than coordinates
-    stored in the .kicad_sch file. Empty fields are skipped like empty board
-    page-layout rows.
+    Each field is a (label, value) row. Empty fields are skipped like empty
+    board page-layout rows. Positions stay empty because the .kicad_sch file
+    stores no coordinates for the drawing sheet; any visual change there is
+    covered by the rendered-SVG geometry bbox in process_schematic_diff().
     """
 
     values = []
@@ -500,22 +780,45 @@ def schematic_file_for_page(rev_dir, page_filename, svg_page_stem):
     return current if os.path.isfile(current) else None
 
 
-def process_schematic_diff(items1, items2):
+def process_schematic_diff(items1, items2, svg_path1=None, svg_path2=None):
     """Render the tabbed diff tables for one schematic triptych page.
 
     items1/items2 come from parse_schematic_items() for the two revisions of
     the sheet that drew the page.
 
+    Two different bboxes are calculated for the page and then unioned as a
+    safety net:
+
+    1. Table-item positions: render_diff_tabs() accumulates the positions of
+       every changed/added/removed parsed primitive (wire endpoints, symbol
+       fields, text, etc.).
+    2. Rendered SVG geometry: _svg_geometry_diff_bbox() boxes the drawable
+       SVG shapes that differ between the two exported SVGs. Part 2 was
+       introduced because drawing-sheet elements (title block fields, frame
+       and paper) have no positions in the .kicad_sch file, so part 1 alone
+       returns None for a title-block-only change. It is a whole-page visual
+       diff, not a title-block-specific match, covering custom drawing sheets
+       and paper resizes too.
+
+    Part 1 remains the fallback when SVG paths are absent or unreadable, and
+    part 2 covers drawing-sheet and any other rendered changes; keeping both
+    is cheap because neither bbox calculation has significant runtime impact
+    compared with revision extraction and SVG generation.
+
     Returns (html, bbox). ``html`` is the tabbed tables markup. ``bbox`` is the
-    union of positions of every changed/added/removed primitive, as
-    ``{x, y, width, height}`` in millimetres, or ``None`` when the sheet has
-    no positional diff.
+    union of both boxes above, as ``{x, y, width, height}`` in millimetres, or
+    ``None`` when the sheet has no positional diff.
     """
 
     items1 = _strip_invisible_change_positions(items1, items2)
     items2 = _strip_invisible_change_positions(items2, items1)
+    diff_html, bbox = render_diff_tabs(
+        SCHEMATIC_DIFF_TABS, items1, items2, lambda item: True
+    )
+    # Part 1 is bbox; part 2 is the rendered SVG geometry diff.
+    bbox = _union_bboxes(bbox, _svg_geometry_diff_bbox(svg_path1, svg_path2))
 
-    return render_diff_tabs(SCHEMATIC_DIFF_TABS, items1, items2, lambda item: True)
+    return diff_html, bbox
 
 
 def _symbol_visible_key(key):
