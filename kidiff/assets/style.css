@@ -98,13 +98,34 @@ a:hover {
 
 .gallery {
     border: 1px solid #555555;
-    background-color: #222;
+    background-color: #222627;
     padding: 5px;
     vertical-align: middle;
 }
 
 .gallery:hover {
     border: 1px solid #cccccc;
+}
+
+/* Tiles whose two revisions match are captioned " (=)"; mute them so the
+   tiles with real differences stand out. Changed tiles sit slightly darker
+   than the page and unchanged tiles slightly lighter, so the pair reads by
+   contrast. */
+.gallery.unchanged {
+    border-color: #4a5052;
+    background-color: #34393a;
+}
+
+.gallery.unchanged:hover {
+    border-color: #888888;
+}
+
+.gallery.unchanged img {
+    opacity: 0.45;
+}
+
+.gallery.unchanged .desc {
+    color: #a6acad;
 }
 
 .gallery img {
@@ -246,6 +267,24 @@ a:hover {
     font: 12px arial, sans-serif;
     font-weight: bold;
     padding-bottom: 5px;
+}
+
+/* Summary rows whose two values match carry the " (=)" marker; mute their
+   text and replace the strong red/cyan value fills with faint tints of the
+   same hues. */
+tr.unchanged td {
+    color: #8a8f90;
+    border-color: #3b4041;
+}
+
+tr.unchanged td.red {
+    background: rgba(205, 55, 50, 0.13);
+    color: #c9918d;
+}
+
+tr.unchanged td.green {
+    background: rgba(106, 200, 216, 0.12);
+    color: #9bc1c8;
 }
 
 .F_Cu      { filter: invert(9%)  sepia(62%) saturate(7115%) hue-rotate(359deg) brightness(85%)  contrast(110%); }   /* #840000*/

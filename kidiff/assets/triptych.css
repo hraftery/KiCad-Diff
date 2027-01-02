@@ -100,6 +100,16 @@ table {
     background: #222;
 }
 
+/* Diff tabs with no entries carry the " (=)" marker; mute their label and
+   empty tables so tabs with real changes stand out. */
+.tabbed>section>h1>label.unchanged {
+    color: #8a8f90;
+}
+
+.tabbed>section>div.unchanged {
+    opacity: 0.55;
+}
+
 a:active,
 a:hover {
     outline: 0;

@@ -392,6 +392,21 @@ def test_diff_bbox_covers_truncated_entries():
     assert bbox == {"x": 10, "y": 10, "width": 34, "height": 0}, bbox
 
 
+def test_unchanged_tabs_are_marked_for_muting():
+    """Tabs without entries carry the unchanged class on label and panel only."""
+
+    html, _ = diff_tabs.render_diff_tabs(
+        [("Vias", ["Ref", "At"]), ("Pads", ["Ref", "At"])],
+        _synthetic_items(2),
+        [],
+        lambda item: True,
+    )
+
+    assert "<label for='tabbed0'>Vias</label>" in html
+    assert "<label for='tabbed1' class='unchanged'>Pads (=)</label>" in html
+    assert "<div class='unchanged'>" in html
+
+
 def test_layer_has_diff_follows_the_layer():
     """A change on one layer must not mark every other layer as changed."""
 

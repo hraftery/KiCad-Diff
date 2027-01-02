@@ -187,6 +187,17 @@ def test_index_tile_count_matches_diff_files(git_repo, browser_page, tmp_path):
             browser_page, output_dir, rev1, rev2, board_relpath, tile_count, hrefs
         )
 
+        # Unchanged tiles and summary rows are muted, while changed ones keep
+        # full contrast. Verify the CSS actually applies in the browser.
+        unchanged_tiles = browser_page.locator("div.gallery.unchanged")
+        assert 0 < unchanged_tiles.count() < tile_count
+        changed_tile = browser_page.locator("div.gallery:not(.unchanged) img").first
+        unchanged_tile = unchanged_tiles.first.locator("img")
+        assert float(changed_tile.evaluate("el => getComputedStyle(el).opacity")) == 1
+        assert float(unchanged_tile.evaluate("el => getComputedStyle(el).opacity")) < 1
+        unchanged_rows = browser_page.locator("tr.unchanged")
+        assert unchanged_rows.count() >= 1
+
         # The fixtures' title blocks differ. That is drawing-sheet metadata,
         # not a layer change, so it belongs in the configuration table above
         # the tiles.

@@ -245,6 +245,34 @@ def test_index_summary_table_uses_the_diff_table_colours():
     )
 
 
+def test_index_templates_and_css_style_unchanged_items():
+    """Equal rows and tiles are marked and muted relative to changed ones."""
+
+    assert 'class="gallery{gallery_class}"' in html_data.index_gallery_item
+    for placeholder in (
+        "version_row_class",
+        "date_row_class",
+        "time_row_class",
+        "modules_row_class",
+        "drawings_row_class",
+        "nets_row_class",
+        "tracks_row_class",
+        "zones_row_class",
+    ):
+        assert "{%s}" % placeholder in html_data.index_header, placeholder
+
+    with open(html_data.script_path + "/style.css") as css:
+        style = css.read()
+    with open(html_data.script_path + "/triptych.css") as css:
+        triptych = css.read()
+
+    assert ".gallery.unchanged img" in style
+    assert "tr.unchanged td.red" in style
+    assert "tr.unchanged td.green" in style
+    assert ".tabbed>section>h1>label.unchanged" in triptych
+    assert ".tabbed>section>div.unchanged" in triptych
+
+
 def test_side_by_side_panes_use_header_coloured_ink_filters():
     """The side-by-side panes recolour ink with the header colours.
 

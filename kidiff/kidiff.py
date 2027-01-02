@@ -617,16 +617,39 @@ def index_page_values(output_dir1, output_dir2, commit_datetimes, board1_info, b
     def label(name, value1, value2):
         return name + equality_marker(value1, value2)
 
+    graphical_class = "hidden" if graphical_hidden else ""
+
+    def graphical_row(value1, value2):
+        return row_classes(graphical_class, equality_class(value1, value2))
+
     return {
         "board_title": board1_info.get("title"),
         "board_company": board1_info.get("company"),
         "board_basename": os.path.splitext(display_filename)[0],
         "graphical_section_title": graphical_title,
-        "graphical_row_class": "hidden" if graphical_hidden else "",
+        "graphical_row_class": graphical_class,
         "metadata_title": "Board - Configuration",
         "version_label": label("Version", version1, version2),
         "date_label": label("Date", date1, date2),
         "time_label": label("Time", time1, time2),
+        "version_row_class": equality_class(version1, version2),
+        "date_row_class": equality_class(date1, date2),
+        "time_row_class": equality_class(time1, time2),
+        "modules_row_class": graphical_row(
+            board1_info.get("modules"), board2_info.get("modules")
+        ),
+        "drawings_row_class": graphical_row(
+            board1_info.get("drawings"), board2_info.get("drawings")
+        ),
+        "nets_row_class": graphical_row(
+            board1_info.get("nets"), board2_info.get("nets")
+        ),
+        "tracks_row_class": graphical_row(
+            board1_info.get("tracks"), board2_info.get("tracks")
+        ),
+        "zones_row_class": graphical_row(
+            board1_info.get("zones"), board2_info.get("zones")
+        ),
         "modules_label": label(
             "Modules", board1_info.get("modules"), board2_info.get("modules")
         ),
@@ -667,6 +690,18 @@ def equality_marker(value1, value2):
     return " (=)" if value1 == value2 else ""
 
 
+def equality_class(value1, value2):
+    """Return the ``unchanged`` class when two values match, else empty."""
+
+    return "unchanged" if value1 == value2 else ""
+
+
+def row_classes(*classes):
+    """Join non-empty CSS class names for a table row."""
+
+    return " ".join(name for name in classes if name)
+
+
 def render_index_header(values):
     values = dict(values)
     values.setdefault("graphical_section_title", "Board - Graphical")
@@ -687,10 +722,13 @@ def render_page_layout_panel(rows, title="Board - Configuration"):
     table_rows = []
 
     for label, value1, value2 in rows:
+        unchanged = equality_class(value1, value2)
         label += equality_marker(value1, value2)
+        row_open = "<tr class=\"{}\">".format(unchanged) if unchanged else "<tr>"
 
         table_rows.append(
-            "<tr><td>{}</td><td class=\"red\">{}</td><td class=\"green\">{}</td></tr>\n".format(
+            "{}<td>{}</td><td class=\"red\">{}</td><td class=\"green\">{}</td></tr>\n".format(
+                row_open,
                 html.escape(label),
                 html.escape(value1),
                 html.escape(value2),
@@ -900,6 +938,7 @@ def assemble_html(kicad_pcb_path, repo_path, kicad_project_dir, board_filename, 
             "filename_svg": f.replace(" ", "%20"),
             "triptych_html": triptych_html,
             "layer_class": html_class_from_layer_id(layer_id),
+            "gallery_class": " unchanged" if files_identical else "",
         }
 
         index_gallery_item = custom_page.index_gallery_item.format(**gallery_values)

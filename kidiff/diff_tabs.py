@@ -108,9 +108,9 @@ def render_diff_tabs(tabs, items1, items2, match):
         <input name='tabbed' id='tabbed{tabn}' type='radio' {checked}/>
         <section>
             <h1>
-                <label for='tabbed{tabn}'>{label}</label>
+                <label for='tabbed{tabn}'{label_class}>{label}</label>
             </h1>
-            <div>
+            <div{content_class}>
                 {content}
             </div>
         </section>
@@ -146,8 +146,11 @@ def render_diff_tabs(tabs, items1, items2, match):
         positions2 = [item[4] for item in matched2]
 
         # A tab with no changed entries (equal keys produce no rows) is
-        # marked so an empty table does not look like a mistake.
-        display_label = label if keys1 != keys2 else label + " (=)"
+        # marked so an empty table does not look like a mistake, and is
+        # styled as unchanged so the tabs with real changes stand out.
+        unchanged = keys1 == keys2
+        display_label = label + " (=)" if unchanged else label
+        unchanged_class = " class='unchanged'" if unchanged else ""
 
         header = "<tr>" + "".join(
             "<th>{}</th>".format(html.escape(name)) for name in headers
@@ -178,7 +181,14 @@ def render_diff_tabs(tabs, items1, items2, match):
             tsl + tbL + "</table></div></div>\n"
             + tsr + tbR + "</table></div></div>\n"
         )
-        final += top1.format(tabn=tabn, content=combined, label=display_label, checked=checked)
+        final += top1.format(
+            tabn=tabn,
+            content=combined,
+            label=display_label,
+            checked=checked,
+            label_class=unchanged_class,
+            content_class=unchanged_class,
+        )
         checked = ""
 
     html_text = "<div class = 'tabbed'>" + final + "</div>" + clearfix
